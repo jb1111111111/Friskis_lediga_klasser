@@ -285,14 +285,14 @@ function makeDays(){
   allButton.className=selectedDay===null?'active':'';
   allButton.textContent='Alla dagar';
   allButton.setAttribute('aria-pressed',String(selectedDay===null));
-  allButton.addEventListener('click',()=>{selectedDay=null;makeDays();render()});
+  allButton.addEventListener('click',()=>{selectedDay=null;if(viewMode==='week')weekOffset=0;makeDays();render()});
   daysEl.append(allButton);
   for(let i=0;i<14;i++){
     const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+i);
     const b=document.createElement('button');b.type='button';b.className=i===selectedDay?'active':'';
     const weekday=document.createElement('span');weekday.className='dayname';weekday.textContent=i===0?'Idag':new Intl.DateTimeFormat('sv-SE',{weekday:'short'}).format(d);
     const date=document.createElement('span');date.className='daynum';date.textContent=new Intl.DateTimeFormat('sv-SE',{day:'numeric',month:'short'}).format(d);
-    b.append(weekday,date);b.setAttribute('aria-pressed',String(i===selectedDay));b.addEventListener('click',()=>{selectedDay=i;makeDays();render()});daysEl.append(b);
+    b.append(weekday,date);b.setAttribute('aria-pressed',String(i===selectedDay));b.addEventListener('click',()=>{selectedDay=i;if(viewMode==='week')weekOffset=i;makeDays();render()});daysEl.append(b);
   }
 }
 function isBookedActivity(pass){
@@ -477,8 +477,8 @@ function render(){
 }
 function setView(mode){
   viewMode=mode;listViewEl.classList.toggle('active',mode==='list');weekViewEl.classList.toggle('active',mode==='week');
-  daysEl.hidden=mode==='week';weekControlsEl.hidden=mode!=='week';
-  if(mode==='week'){selectedDay=null;weekOffset=0}
+  daysEl.hidden=false;weekControlsEl.hidden=mode!=='week';
+  if(mode==='week')weekOffset=selectedDay===null?0:selectedDay;
   render();
 }
 listViewEl.addEventListener('click',()=>setView('list'));
