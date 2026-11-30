@@ -147,17 +147,28 @@ function renderWeeklyTimeWindows(){
   weeklyTimeWindowsEl.replaceChildren();
   WEEKDAYS.forEach((day,index)=>{
     const dayIndex=(index+1)%7;
-    const setting=preferences.weeklyTimeWindows[String(dayIndex)]||{};
+    const dayKey=String(dayIndex);
+    const setting=preferences.weeklyTimeWindows[dayKey]||{enabled:false,from:'09:00',to:'17:00'};
     const row=document.createElement('div');row.className='weekly-time-row';
     const dayLabel=document.createElement('label');dayLabel.className='weekly-time-day';
     const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=Boolean(setting.enabled);
-    enabled.addEventListener('change',()=>{const current=preferences.weeklyTimeWindows[String(dayIndex)]||{from:'09:00',to:'17:00'};preferences.weeklyTimeWindows[String(dayIndex)]={...current,enabled:enabled.checked};savePreferences();render()});
+    enabled.addEventListener('change',()=>{
+      const current=preferences.weeklyTimeWindows[dayKey]||{from:'09:00',to:'17:00'};
+      preferences.weeklyTimeWindows[dayKey]={...current,enabled:enabled.checked};
+      savePreferences();
+      render();
+    });
     const dayText=document.createElement('span');dayText.textContent=day;dayLabel.append(enabled,dayText);
     const from=document.createElement('input');from.type='time';from.value=setting.from||'09:00';from.setAttribute('aria-label',day+' från');
     const to=document.createElement('input');to.type='time';to.value=setting.to||'17:00';to.setAttribute('aria-label',day+' till');
-    from.addEventListener('change',()=>{preferences.weeklyTimeWindows[String(dayIndex)]={...preferences.weeklyTimeWindows[String(dayIndex)],from:from.value||'09:00'};savePreferences();render()});
-    to.addEventListener('change',()=>{preferences.weeklyTimeWindows[String(dayIndex)]={...preferences.weeklyTimeWindows[String(dayIndex)],to:to.value||'17:00'};savePreferences();render()});
-    // Tiderna ska alltid gå att redigera; veckodagsrutan avgör bara om dagen används i filtret.
+    const saveTime=()=>{
+      const current=preferences.weeklyTimeWindows[dayKey]||{enabled:false,from:'09:00',to:'17:00'};
+      preferences.weeklyTimeWindows[dayKey]={...current,from:from.value||'09:00',to:to.value||'17:00'};
+      savePreferences();
+    };
+    // input sparar direkt medan tiden ändras; change fångar även val via mobilens tidsväljare.
+    from.addEventListener('input',saveTime);from.addEventListener('change',saveTime);
+    to.addEventListener('input',saveTime);to.addEventListener('change',saveTime);
     row.append(dayLabel,from,to);weeklyTimeWindowsEl.append(row);
   });
 }
