@@ -354,7 +354,7 @@ function render(){
   if(preferences.passFilter==='favorites')filtered=filtered.filter(p=>preferences.favorites.includes(passKey(p)));
   filtered.sort((a,b)=>new Date(a.duration.start)-new Date(b.duration.start));
   resultsEl.replaceChildren();
-  if(!filtered.length){setStatus(selectedDay===null?'Inga pass matchar dina filter i den valda perioden.':'Inga pass matchar dina filter för den här dagen.');return}
+  if(!filtered.length&&viewMode!=='week'){setStatus(selectedDay===null?'Inga pass matchar dina filter i den valda perioden.':'Inga pass matchar dina filter för den här dagen.');return}
   if(viewMode==='week'){
     const first=new Date();first.setHours(0,0,0,0);first.setDate(first.getDate()+weekOffset);
     const last=new Date(first);last.setDate(last.getDate()+6);
