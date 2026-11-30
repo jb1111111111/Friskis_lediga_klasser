@@ -215,10 +215,7 @@ function bookingOpensAt(pass){
   return end;
 }
 function bookingOpensLabel(date){
-  const today=new Date();
-  const sameDay=date.getFullYear()===today.getFullYear()&&date.getMonth()===today.getMonth()&&date.getDate()===today.getDate();
-  const time=new Intl.DateTimeFormat('sv-SE',{hour:'2-digit',minute:'2-digit'}).format(date);
-  return sameDay?'Öppnar kl. '+time:'Öppnar '+new Intl.DateTimeFormat('sv-SE',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(date);
+  return 'Kan boka tidigast '+new Intl.DateTimeFormat('sv-SE',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}).format(date);
 }
 function makeDays(){
   daysEl.replaceChildren();
