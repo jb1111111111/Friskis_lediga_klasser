@@ -25,6 +25,13 @@ button,select{font:inherit}button{border:0;border-radius:11px;background:var(--g
 .weekly-time-row input[type=time]{width:100%;min-width:0;padding:6px;border:1px solid var(--line);border-radius:8px;font:inherit;background:white}
 @media(max-width:520px){.weekly-time-windows{grid-template-columns:1fr}}
 
+
+.view-switch{display:flex;gap:8px;margin:0 0 12px}.view-switch button{background:#edf3ef;color:var(--ink)}.view-switch button.active{background:var(--green);color:white}
+.week-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}.week-controls button{min-width:42px;padding:7px 12px;font-size:20px}.week-controls strong{font-size:14px}
+.week-grid{display:grid;grid-auto-flow:column;grid-auto-columns:210px;gap:10px;overflow-x:auto;padding:2px 2px 12px;scroll-snap-type:x mandatory}
+.week-day{min-width:210px;background:#f8faf8;border:1px solid var(--line);border-radius:12px;padding:10px;scroll-snap-align:start;min-height:145px}.week-day.today{border-color:var(--green)}
+.week-day-heading{font-weight:750;font-size:14px;margin-bottom:9px;text-transform:capitalize}.week-empty{font-size:13px;color:var(--muted);padding:8px 0}
+.week-pass{background:white;border:1px solid var(--line);border-radius:10px;padding:9px;margin:0 0 8px}.week-pass-time{font-weight:800;font-size:14px}.week-pass-name{font-weight:700;font-size:14px}.week-pass-meta{font-size:12px;color:var(--muted);margin-top:3px}.week-pass .fav{float:right}.week-pass .booking-actions{flex-wrap:wrap}.week-pass .booking-action{white-space:normal}
 select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink)}
 .days{display:flex;gap:7px;overflow-x:auto;padding:3px 1px 12px;scrollbar-width:thin}
 .days button{flex:0 0 auto;background:#edf3ef;color:var(--ink);padding:9px 12px;min-width:67px}
@@ -74,6 +81,8 @@ select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;b
     <div class="time-filter-help">Välj veckodagar och tider. Passets starttid måste ligga inom intervallet.</div>
     <div id="weeklyTimeWindows" class="weekly-time-windows"></div>
   </div>
+  <div class="view-switch"><button id="listView" type="button" class="active">Listvy</button><button id="weekView" type="button">Veckoschema</button></div>
+  <div id="weekControls" class="week-controls" hidden><button id="previousWeek" type="button" aria-label="Föregående vecka">‹</button><strong id="weekRange"></strong><button id="nextWeek" type="button" aria-label="Nästa vecka">›</button></div>
   <div id="days" class="days" aria-label="Välj dag"></div>
   <div id="status" class="status">Tryck på Uppdatera klasser för att hämta aktuell information.</div>
   <div id="results"></div>
