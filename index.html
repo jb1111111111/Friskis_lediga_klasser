@@ -332,7 +332,11 @@ function render(){
   if(selectedDay!==null)chosenDate.setDate(chosenDate.getDate()+selectedDay);
   let filtered=activities.filter(p=>preferences.businessUnits.includes(Number(p.businessUnit?.id))&&!p.cancelled&&p.duration?.start&&!isBookedActivity(p));
   if(preferences.availability==='available')filtered=filtered.filter(p=>Number(p.slots?.leftToBook)>0||myBookings.some(b=>Number(b.groupActivity?.id)===Number(p.id||p.groupActivity?.id||p.groupActivityProduct?.id)));
-  if(selectedDay!==null){
+  if(viewMode==='week'){
+    const start=new Date();start.setHours(0,0,0,0);start.setDate(start.getDate()+weekOffset);
+    const end=new Date(start);end.setDate(end.getDate()+7);
+    filtered=filtered.filter(p=>{const d=new Date(p.duration.start);return d>=start&&d<end});
+  }else if(selectedDay!==null){
     const chosenKey=dayKey(chosenDate);
     filtered=filtered.filter(p=>dayKey(new Date(p.duration.start))===chosenKey);
   }
@@ -351,6 +355,46 @@ function render(){
   filtered.sort((a,b)=>new Date(a.duration.start)-new Date(b.duration.start));
   resultsEl.replaceChildren();
   if(!filtered.length){setStatus(selectedDay===null?'Inga pass matchar dina filter i den valda perioden.':'Inga pass matchar dina filter för den här dagen.');return}
+  if(viewMode==='week'){
+    const first=new Date();first.setHours(0,0,0,0);first.setDate(first.getDate()+weekOffset);
+    const last=new Date(first);last.setDate(last.getDate()+6);
+    const fmt=new Intl.DateTimeFormat('sv-SE',{day:'numeric',month:'short'});
+    weekRangeEl.textContent=fmt.format(first)+' – '+fmt.format(last);
+    const grid=document.createElement('div');grid.className='week-grid';
+    for(let offset=0;offset<7;offset++){
+      const date=new Date(first);date.setDate(date.getDate()+offset);
+      const keyDate=dayKey(date),items=filtered.filter(p=>dayKey(new Date(p.duration.start))===keyDate);
+      const col=document.createElement('section');col.className='week-day'+(keyDate===dayKey(new Date())?' today':'');
+      const heading=document.createElement('div');heading.className='week-day-heading';
+      heading.textContent=(offset===0&&weekOffset===0?'Idag · ':'')+new Intl.DateTimeFormat('sv-SE',{weekday:'long',day:'numeric',month:'short'}).format(date);col.append(heading);
+      if(!items.length){const empty=document.createElement('div');empty.className='week-empty';empty.textContent='Inga pass';col.append(empty)}
+      for(const pass of items){
+        const card=document.createElement('article');card.className='week-pass';
+        const favorite=preferences.favorites.includes(passKey(pass));
+        const star=document.createElement('button');star.type='button';star.className='fav';star.textContent=favorite?'★':'☆';star.title=favorite?'Ta bort favorit':'Spara som favorit';star.addEventListener('click',()=>toggleFavorite(pass));
+        const time=document.createElement('div');time.className='week-pass-time';time.textContent=new Intl.DateTimeFormat('sv-SE',{hour:'2-digit',minute:'2-digit'}).format(new Date(pass.duration.start));
+        const name=document.createElement('div');name.className='week-pass-name';name.textContent=pass.name||pass.groupActivityProduct?.name||'Träningspass';
+        const meta=document.createElement('div');meta.className='week-pass-meta';meta.textContent=pass.businessUnit?.name||'';
+        const spots=document.createElement('div');spots.className='week-pass-meta';spots.textContent='Lediga: '+(Number(pass.slots?.leftToBook)||0);
+        card.append(star,time,name,meta,spots);
+        const id=Number(pass.id||pass.groupActivity?.id||pass.groupActivityProduct?.id);
+        if(Number.isSafeInteger(id)&&id>0){
+          const actions=document.createElement('div');actions.className='booking-actions';
+          const existing=myBookings.find(b=>Number(b.groupActivity?.id)===id),saved=ownBookings[String(id)],bookingId=existing?.groupActivityBooking?.id||saved?.bookingId;
+          if(bookingId){
+            const cancel=document.createElement('button');cancel.type='button';cancel.className='booking-action cancel';cancel.textContent='Avboka';cancel.disabled=!appPassword;cancel.addEventListener('click',()=>cancelClass(id,bookingId,pass.name||'passet',cancel));actions.append(cancel);
+          }else{
+            const waitlist=Number(pass.slots?.leftToBook)<=0,opens=bookingOpensAt(pass),notOpen=opens&&opens.getTime()>Date.now();
+            const book=document.createElement('button');book.type='button';book.className='booking-action';book.textContent=notOpen?'Ej öppet ännu':(waitlist?'Väntelista':'Boka');book.disabled=!appPassword||Boolean(notOpen);book.title=notOpen?bookingOpensLabel(opens):(!appPassword?'Aktivera bokning först':'');book.addEventListener('click',()=>bookClass(pass,id,book,waitlist));actions.append(book);
+          }
+          card.append(actions);
+        }
+        col.append(card);
+      }
+      grid.append(col);
+    }
+    resultsEl.append(grid);setStatus(filtered.length+' pass visas · Rullande 7 dagar');return;
+  }
   for(const pass of filtered){
     const row=document.createElement('article');row.className='class';
     const head=document.createElement('div');head.className='classhead';
@@ -420,6 +464,16 @@ function render(){
     ? filtered.length+' pass visas · Alla dagar (14 dagar framåt)'
     : filtered.length+' pass visas · '+new Intl.DateTimeFormat('sv-SE',{dateStyle:'full'}).format(chosenDate));
 }
+function setView(mode){
+  viewMode=mode;listViewEl.classList.toggle('active',mode==='list');weekViewEl.classList.toggle('active',mode==='week');
+  daysEl.hidden=mode==='week';weekControlsEl.hidden=mode!=='week';
+  if(mode==='week'){selectedDay=null;weekOffset=0}
+  render();
+}
+listViewEl.addEventListener('click',()=>setView('list'));
+weekViewEl.addEventListener('click',()=>setView('week'));
+previousWeekEl.addEventListener('click',()=>{weekOffset-=7;render()});
+nextWeekEl.addEventListener('click',()=>{weekOffset+=7;render()});
 availabilityEl.addEventListener('change',()=>{preferences.availability=availabilityEl.value;savePreferences();render()});
 passFilterEl.addEventListener('change',()=>{preferences.passFilter=passFilterEl.value;savePreferences();render()});
 async function loadMyBookings(){
