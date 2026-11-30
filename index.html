@@ -483,7 +483,6 @@ function setView(mode){
 }
 listViewEl.addEventListener('click',()=>setView('list'));
 weekViewEl.addEventListener('click',()=>setView('week'));
-previousWeekEl.addEventListener('click',()=>{weekOffset-=7;render()});
 nextWeekEl.addEventListener('click',()=>{weekOffset+=7;render()});
 availabilityEl.addEventListener('change',()=>{preferences.availability=availabilityEl.value;savePreferences();render()});
 passFilterEl.addEventListener('change',()=>{preferences.passFilter=passFilterEl.value;savePreferences();render()});
