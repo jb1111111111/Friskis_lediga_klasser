@@ -157,7 +157,7 @@ function renderWeeklyTimeWindows(){
     const to=document.createElement('input');to.type='time';to.value=setting.to||'17:00';to.setAttribute('aria-label',day+' till');
     from.addEventListener('change',()=>{preferences.weeklyTimeWindows[String(dayIndex)]={...preferences.weeklyTimeWindows[String(dayIndex)],from:from.value||'09:00'};savePreferences();render()});
     to.addEventListener('change',()=>{preferences.weeklyTimeWindows[String(dayIndex)]={...preferences.weeklyTimeWindows[String(dayIndex)],to:to.value||'17:00'};savePreferences();render()});
-    from.disabled=to.disabled=!enabled.checked;
+    // Tiderna ska alltid gå att redigera; veckodagsrutan avgör bara om dagen används i filtret.
     row.append(dayLabel,from,to);weeklyTimeWindowsEl.append(row);
   });
 }
