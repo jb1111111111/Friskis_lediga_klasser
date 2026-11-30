@@ -82,7 +82,7 @@ select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;b
     <div id="weeklyTimeWindows" class="weekly-time-windows"></div>
   </div>
   <div class="view-switch"><button id="listView" type="button" class="active">Listvy</button><button id="weekView" type="button">Veckoschema</button></div>
-  <div id="weekControls" class="week-controls" hidden><button id="previousWeek" type="button" aria-label="Föregående vecka">‹</button><strong id="weekRange"></strong><button id="nextWeek" type="button" aria-label="Nästa vecka">›</button></div>
+  <div id="weekControls" class="week-controls" hidden><strong id="weekRange"></strong><button id="nextWeek" type="button" aria-label="Nästa sju dagar">Nästa 7 dagar ›</button></div>
   <div id="days" class="days" aria-label="Välj dag"></div>
   <div id="status" class="status">Tryck på Uppdatera klasser för att hämta aktuell information.</div>
   <div id="results"></div>
@@ -138,7 +138,7 @@ const statusEl=document.querySelector('#status'),resultsEl=document.querySelecto
 const myBookingsSection=document.querySelector('#myBookingsSection'),myBookingsResults=document.querySelector('#myBookingsResults');
 const availabilityEl=document.querySelector('#availability'),passFilterEl=document.querySelector('#passFilter'),daysEl=document.querySelector('#days'),facilitiesEl=document.querySelector('#facilities');
 const timeFilterEnabledEl=document.querySelector('#timeFilterEnabled'),weeklyTimeWindowsEl=document.querySelector('#weeklyTimeWindows');
-const listViewEl=document.querySelector('#listView'),weekViewEl=document.querySelector('#weekView'),weekControlsEl=document.querySelector('#weekControls'),weekRangeEl=document.querySelector('#weekRange'),previousWeekEl=document.querySelector('#previousWeek'),nextWeekEl=document.querySelector('#nextWeek');
+const listViewEl=document.querySelector('#listView'),weekViewEl=document.querySelector('#weekView'),weekControlsEl=document.querySelector('#weekControls'),weekRangeEl=document.querySelector('#weekRange'),nextWeekEl=document.querySelector('#nextWeek');
 let viewMode='list',weekOffset=0;
 let activities=[];
 let myBookings=[];
