@@ -15,6 +15,16 @@ button,select{font:inherit}button{border:0;border-radius:11px;background:var(--g
 .filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:17px}
 .facilities{display:flex;flex-wrap:wrap;gap:9px;margin:0 0 16px}.facility-toggle{display:flex;align-items:center;gap:8px;padding:8px 11px;border:1px solid var(--line);border-radius:11px;background:#f8faf8;font-size:14px;font-weight:600;cursor:pointer}.facility-toggle input{width:17px;height:17px;margin:0;accent-color:var(--green)}.facility-heading{font-size:13px;color:var(--muted);font-weight:700;margin:0 0 8px}
 .filter label{display:block;font-size:13px;color:var(--muted);font-weight:700;margin-bottom:5px}
+.time-filter{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 15px;background:#fbfdfb}
+.time-filter-toggle{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;cursor:pointer}
+.time-filter-toggle input,.weekly-time-row input[type=checkbox]{width:17px;height:17px;accent-color:var(--green)}
+.time-filter-help{font-size:12px;color:var(--muted);margin:4px 0 10px 25px}
+.weekly-time-windows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 14px}
+.weekly-time-row{display:grid;grid-template-columns:90px minmax(0,1fr) minmax(0,1fr);align-items:center;gap:7px;font-size:13px}
+.weekly-time-day{display:flex;align-items:center;gap:6px;font-weight:600}
+.weekly-time-row input[type=time]{width:100%;min-width:0;padding:6px;border:1px solid var(--line);border-radius:8px;font:inherit;background:white}
+@media(max-width:520px){.weekly-time-windows{grid-template-columns:1fr}}
+
 select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink)}
 .days{display:flex;gap:7px;overflow-x:auto;padding:3px 1px 12px;scrollbar-width:thin}
 .days button{flex:0 0 auto;background:#edf3ef;color:var(--ink);padding:9px 12px;min-width:67px}
@@ -59,6 +69,11 @@ select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;b
   </div>
   <div class="facility-heading">Anläggningar</div>
   <div id="facilities" class="facilities" aria-label="Välj anläggningar"></div>
+  <div class="time-filter">
+    <label class="time-filter-toggle"><input id="timeFilterEnabled" type="checkbox"> Visa bara pass som passar mina tider</label>
+    <div class="time-filter-help">Välj veckodagar och tider. Passets starttid måste ligga inom intervallet.</div>
+    <div id="weeklyTimeWindows" class="weekly-time-windows"></div>
+  </div>
   <div id="days" class="days" aria-label="Välj dag"></div>
   <div id="status" class="status">Tryck på Uppdatera klasser för att hämta aktuell information.</div>
   <div id="results"></div>
@@ -113,6 +128,7 @@ const STORAGE_KEY='friskisClassPreferencesV1';
 const statusEl=document.querySelector('#status'),resultsEl=document.querySelector('#results'),button=document.querySelector('#refresh');
 const myBookingsSection=document.querySelector('#myBookingsSection'),myBookingsResults=document.querySelector('#myBookingsResults');
 const availabilityEl=document.querySelector('#availability'),passFilterEl=document.querySelector('#passFilter'),daysEl=document.querySelector('#days'),facilitiesEl=document.querySelector('#facilities');
+const timeFilterEnabledEl=document.querySelector('#timeFilterEnabled'),weeklyTimeWindowsEl=document.querySelector('#weeklyTimeWindows');
 let activities=[];
 let myBookings=[];
 const DESCRIPTION_CACHE_KEY='friskisDescriptionCacheV1';
@@ -120,10 +136,33 @@ let descriptionCache=new Map();
 try{descriptionCache=new Map(Object.entries(JSON.parse(localStorage.getItem(DESCRIPTION_CACHE_KEY)||'{}')))}catch{descriptionCache=new Map()}
 function saveDescriptionCache(){try{localStorage.setItem(DESCRIPTION_CACHE_KEY,JSON.stringify(Object.fromEntries(descriptionCache)))}catch{}}
 let selectedDay=null; // null betyder alla dagar
-let preferences={availability:'available',passFilter:'all',favorites:[],businessUnits:[...BUSINESS_UNITS]};
+let preferences={availability:'available',passFilter:'all',favorites:[],businessUnits:[...BUSINESS_UNITS],timeFilterEnabled:false,weeklyTimeWindows:{}};
 try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}');preferences={...preferences,...saved};if(!Array.isArray(preferences.favorites))preferences.favorites=[];if(!Array.isArray(preferences.businessUnits))preferences.businessUnits=[...BUSINESS_UNITS];preferences.businessUnits=preferences.businessUnits.map(Number).filter(id=>BUSINESS_UNITS.includes(id));}catch{}
 availabilityEl.value=preferences.availability;
 passFilterEl.value=preferences.passFilter;
+timeFilterEnabledEl.checked=Boolean(preferences.timeFilterEnabled);
+if(!preferences.weeklyTimeWindows||typeof preferences.weeklyTimeWindows!=='object')preferences.weeklyTimeWindows={};
+const WEEKDAYS=['Måndag','Tisdag','Onsdag','Torsdag','Fredag','Lördag','Söndag'];
+function renderWeeklyTimeWindows(){
+  weeklyTimeWindowsEl.replaceChildren();
+  WEEKDAYS.forEach((day,index)=>{
+    const dayIndex=(index+1)%7;
+    const setting=preferences.weeklyTimeWindows[String(dayIndex)]||{};
+    const row=document.createElement('div');row.className='weekly-time-row';
+    const dayLabel=document.createElement('label');dayLabel.className='weekly-time-day';
+    const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=Boolean(setting.enabled);
+    enabled.addEventListener('change',()=>{const current=preferences.weeklyTimeWindows[String(dayIndex)]||{from:'09:00',to:'17:00'};preferences.weeklyTimeWindows[String(dayIndex)]={...current,enabled:enabled.checked};savePreferences();render()});
+    const dayText=document.createElement('span');dayText.textContent=day;dayLabel.append(enabled,dayText);
+    const from=document.createElement('input');from.type='time';from.value=setting.from||'09:00';from.setAttribute('aria-label',day+' från');
+    const to=document.createElement('input');to.type='time';to.value=setting.to||'17:00';to.setAttribute('aria-label',day+' till');
+    from.addEventListener('change',()=>{preferences.weeklyTimeWindows[String(dayIndex)]={...preferences.weeklyTimeWindows[String(dayIndex)],from:from.value||'09:00'};savePreferences();render()});
+    to.addEventListener('change',()=>{preferences.weeklyTimeWindows[String(dayIndex)]={...preferences.weeklyTimeWindows[String(dayIndex)],to:to.value||'17:00'};savePreferences();render()});
+    from.disabled=to.disabled=!enabled.checked;
+    row.append(dayLabel,from,to);weeklyTimeWindowsEl.append(row);
+  });
+}
+timeFilterEnabledEl.addEventListener('change',()=>{preferences.timeFilterEnabled=timeFilterEnabledEl.checked;savePreferences();render()});
+renderWeeklyTimeWindows();
 function savePreferences(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(preferences));}catch{}}
 function setStatus(s){statusEl.textContent=s}
 function renderFacilityFilters(){
@@ -285,6 +324,17 @@ function render(){
   if(selectedDay!==null){
     const chosenKey=dayKey(chosenDate);
     filtered=filtered.filter(p=>dayKey(new Date(p.duration.start))===chosenKey);
+  }
+  if(preferences.timeFilterEnabled){
+    filtered=filtered.filter(p=>{
+      const start=new Date(p.duration.start);
+      const window=preferences.weeklyTimeWindows[String(start.getDay())];
+      if(!window?.enabled)return false;
+      const minutes=start.getHours()*60+start.getMinutes();
+      const from=Number((window.from||'09:00').slice(0,2))*60+Number((window.from||'09:00').slice(3,5));
+      const to=Number((window.to||'17:00').slice(0,2))*60+Number((window.to||'17:00').slice(3,5));
+      return from<=to?minutes>=from&&minutes<=to:minutes>=from||minutes<=to;
+    });
   }
   if(preferences.passFilter==='favorites')filtered=filtered.filter(p=>preferences.favorites.includes(passKey(p)));
   filtered.sort((a,b)=>new Date(a.duration.start)-new Date(b.duration.start));
