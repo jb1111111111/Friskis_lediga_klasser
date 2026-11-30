@@ -129,6 +129,8 @@ const statusEl=document.querySelector('#status'),resultsEl=document.querySelecto
 const myBookingsSection=document.querySelector('#myBookingsSection'),myBookingsResults=document.querySelector('#myBookingsResults');
 const availabilityEl=document.querySelector('#availability'),passFilterEl=document.querySelector('#passFilter'),daysEl=document.querySelector('#days'),facilitiesEl=document.querySelector('#facilities');
 const timeFilterEnabledEl=document.querySelector('#timeFilterEnabled'),weeklyTimeWindowsEl=document.querySelector('#weeklyTimeWindows');
+const listViewEl=document.querySelector('#listView'),weekViewEl=document.querySelector('#weekView'),weekControlsEl=document.querySelector('#weekControls'),weekRangeEl=document.querySelector('#weekRange'),previousWeekEl=document.querySelector('#previousWeek'),nextWeekEl=document.querySelector('#nextWeek');
+let viewMode='list',weekOffset=0;
 let activities=[];
 let myBookings=[];
 const DESCRIPTION_CACHE_KEY='friskisDescriptionCacheV1';
