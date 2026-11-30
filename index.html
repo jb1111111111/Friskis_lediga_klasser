@@ -204,6 +204,22 @@ function waitingListSize(p){
   return find(p);
 }
 function dayKey(date){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0')}
+function bookingOpensAt(pass){
+  const endValue=pass.duration?.end;
+  if(!endValue)return null;
+  const end=new Date(endValue);
+  if(!Number.isFinite(end.getTime()))return null;
+  // Nästa veckas pass blir bokningsbart 30 minuter efter motsvarande sluttid denna vecka.
+  end.setDate(end.getDate()-7);
+  end.setMinutes(end.getMinutes()+30);
+  return end;
+}
+function bookingOpensLabel(date){
+  const today=new Date();
+  const sameDay=date.getFullYear()===today.getFullYear()&&date.getMonth()===today.getMonth()&&date.getDate()===today.getDate();
+  const time=new Intl.DateTimeFormat('sv-SE',{hour:'2-digit',minute:'2-digit'}).format(date);
+  return sameDay?'Öppnar kl. '+time:'Öppnar '+new Intl.DateTimeFormat('sv-SE',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(date);
+}
 function makeDays(){
   daysEl.replaceChildren();
   const allButton=document.createElement('button');
@@ -326,9 +342,12 @@ function render(){
         actions.append(cancel,descriptionButton);
       }else{
         const waitlist=spots<=0;
-        const book=document.createElement('button');book.type='button';book.className='booking-action';book.textContent=waitlist?'Skriv upp på väntelistan':'Boka';
-        book.disabled=!appPassword;
-        book.title=!appPassword?'Aktivera bokning med ditt lösenord':(waitlist?'Ställ dig i kön till passet':'Boka det här passet');
+        const opensAt=bookingOpensAt(pass);
+        const bookingNotOpen=opensAt&&opensAt.getTime()>Date.now();
+        const book=document.createElement('button');book.type='button';book.className='booking-action';
+        book.textContent=bookingNotOpen?bookingOpensLabel(opensAt):(waitlist?'Skriv upp på väntelistan':'Boka');
+        book.disabled=!appPassword||Boolean(bookingNotOpen);
+        book.title=bookingNotOpen?'Bokningen öppnar '+bookingOpensLabel(opensAt).toLowerCase():(!appPassword?'Aktivera bokning med ditt lösenord':(waitlist?'Ställ dig i kön till passet':'Boka det här passet'));
         book.addEventListener('click',()=>bookClass(pass,activityId,book,waitlist));
         actions.append(book,descriptionButton);
       }
@@ -372,6 +391,12 @@ async function bookingRequest(path,options={}){
 }
 async function bookClass(pass,activityId,buttonEl,allowWaitingList=false){
   if(!appPassword)return;
+  const opensAt=bookingOpensAt(pass);
+  if(opensAt&&opensAt.getTime()>Date.now()){
+    alert('Bokningen öppnar '+bookingOpensLabel(opensAt).toLowerCase()+'.');
+    render();
+    return;
+  }
   if(!confirm(allowWaitingList?'Vill du ställa dig på väntelistan för '+(pass.name||'det här passet')+'?':'Vill du boka '+(pass.name||'det här passet')+'?'))return;
   buttonEl.disabled=true;buttonEl.textContent=allowWaitingList?'Ställer dig i kö …':'Bokar …';
   try{
