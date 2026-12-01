@@ -31,7 +31,7 @@ button,select{font:inherit}button{border:0;border-radius:11px;background:var(--g
 .week-grid{display:grid;grid-auto-flow:column;grid-auto-columns:210px;gap:10px;overflow-x:auto;padding:2px 2px 12px;scroll-snap-type:x mandatory}
 .week-day{min-width:210px;background:#f8faf8;border:1px solid var(--line);border-radius:12px;padding:10px;scroll-snap-align:start;min-height:145px}.week-day.today{border-color:var(--green)}
 .week-day-heading{font-weight:750;font-size:14px;margin-bottom:9px;text-transform:capitalize}.week-empty{font-size:13px;color:var(--muted);padding:8px 0}
-.week-pass{background:white;border:1px solid var(--line);border-radius:10px;padding:9px;margin:0 0 8px}.week-pass-time{font-weight:800;font-size:14px}.week-pass-name{font-weight:700;font-size:14px}.week-pass-meta{font-size:12px;color:var(--muted);margin-top:3px}.week-pass .fav{float:right}.week-pass .booking-actions{flex-wrap:wrap}.week-pass .booking-action{white-space:normal}
+.week-pass{background:white;border:1px solid var(--line);border-radius:10px;padding:9px;margin:0 0 8px}.week-pass-time{font-weight:800;font-size:14px}.week-pass-name{font-weight:700;font-size:14px}.week-pass-meta{font-size:12px;color:var(--muted);margin-top:3px}.week-pass .booking-stats{gap:4px;margin:7px 0 0}.week-pass .pill{font-size:11px;padding:2px 7px}.week-pass .fav{float:right}.week-pass .booking-actions{flex-wrap:wrap}.week-pass .booking-action{white-space:normal}
 select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink)}
 .days{display:flex;gap:7px;overflow-x:auto;padding:3px 1px 12px;scrollbar-width:thin}
 .days button{flex:0 0 auto;background:#edf3ef;color:var(--ink);padding:9px 12px;min-width:67px}
@@ -384,9 +384,14 @@ function render(){
         const time=document.createElement('div');time.className='week-pass-time';time.textContent=new Intl.DateTimeFormat('sv-SE',{hour:'2-digit',minute:'2-digit'}).format(new Date(pass.duration.start));
         const name=document.createElement('div');name.className='week-pass-name';name.textContent=pass.name||pass.groupActivityProduct?.name||'Träningspass';
         const meta=document.createElement('div');meta.className='week-pass-meta';meta.textContent=pass.businessUnit?.name||'';
-        const stats=document.createElement('div');stats.className='week-pass-meta';
+        const stats=document.createElement('div');stats.className='booking-stats';
         const total=Number(pass.slots?.total),free=Number(pass.slots?.leftToBook),queue=waitingListSize(pass);
-        stats.textContent=(Number.isFinite(total)&&total>=0?'Totalt: '+total+' · ':'')+'Lediga: '+(Number.isFinite(free)&&free>=0?free:0)+' · På kö: '+(queue===null?'–':queue);
+        if(Number.isFinite(total)&&total>=0){
+          const totalPill=document.createElement('span');totalPill.className='pill queue';totalPill.textContent='Totalt: '+total;stats.append(totalPill);
+        }
+        const spots=Number.isFinite(free)&&free>=0?free:0;
+        const freePill=document.createElement('span');freePill.className='pill '+(spots>0?'available':'full');freePill.textContent='Lediga: '+spots;stats.append(freePill);
+        const queuePill=document.createElement('span');queuePill.className='pill queue';queuePill.textContent='På kö: '+(queue===null?'–':queue);stats.append(queuePill);
         card.append(star,time,name,meta,stats);
         const id=Number(pass.id||pass.groupActivity?.id||pass.groupActivityProduct?.id);
         if(Number.isSafeInteger(id)&&id>0){
