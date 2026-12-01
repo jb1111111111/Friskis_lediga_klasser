@@ -82,7 +82,7 @@ select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;b
     <div id="weeklyTimeWindows" class="weekly-time-windows"></div>
   </div>
   <div class="view-switch"><button id="listView" type="button" class="active">Listvy</button><button id="weekView" type="button">Veckoschema</button></div>
-  <div id="weekControls" class="week-controls" hidden><strong id="weekRange"></strong><button id="nextWeek" type="button" aria-label="Nästa sju dagar">Nästa 7 dagar ›</button></div>
+  <div id="weekControls" class="week-controls" hidden><strong id="weekRange"></strong></div>
   <div id="days" class="days" aria-label="Välj dag"></div>
   <div id="status" class="status">Tryck på Uppdatera klasser för att hämta aktuell information.</div>
   <div id="results"></div>
@@ -138,8 +138,8 @@ const statusEl=document.querySelector('#status'),resultsEl=document.querySelecto
 const myBookingsSection=document.querySelector('#myBookingsSection'),myBookingsResults=document.querySelector('#myBookingsResults');
 const availabilityEl=document.querySelector('#availability'),passFilterEl=document.querySelector('#passFilter'),daysEl=document.querySelector('#days'),facilitiesEl=document.querySelector('#facilities');
 const timeFilterEnabledEl=document.querySelector('#timeFilterEnabled'),weeklyTimeWindowsEl=document.querySelector('#weeklyTimeWindows');
-const listViewEl=document.querySelector('#listView'),weekViewEl=document.querySelector('#weekView'),weekControlsEl=document.querySelector('#weekControls'),weekRangeEl=document.querySelector('#weekRange'),nextWeekEl=document.querySelector('#nextWeek');
-let viewMode='list',weekOffset=0;
+const listViewEl=document.querySelector('#listView'),weekViewEl=document.querySelector('#weekView'),weekControlsEl=document.querySelector('#weekControls'),weekRangeEl=document.querySelector('#weekRange');
+let viewMode='list';
 let activities=[];
 let myBookings=[];
 const DESCRIPTION_CACHE_KEY='friskisDescriptionCacheV1';
@@ -285,14 +285,14 @@ function makeDays(){
   allButton.className=selectedDay===null?'active':'';
   allButton.textContent='Alla dagar';
   allButton.setAttribute('aria-pressed',String(selectedDay===null));
-  allButton.addEventListener('click',()=>{selectedDay=null;if(viewMode==='week')weekOffset=0;makeDays();render()});
+  allButton.addEventListener('click',()=>{selectedDay=null;makeDays();render()});
   daysEl.append(allButton);
   for(let i=0;i<14;i++){
     const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+i);
     const b=document.createElement('button');b.type='button';b.className=i===selectedDay?'active':'';
     const weekday=document.createElement('span');weekday.className='dayname';weekday.textContent=i===0?'Idag':new Intl.DateTimeFormat('sv-SE',{weekday:'short'}).format(d);
     const date=document.createElement('span');date.className='daynum';date.textContent=new Intl.DateTimeFormat('sv-SE',{day:'numeric',month:'short'}).format(d);
-    b.append(weekday,date);b.setAttribute('aria-pressed',String(i===selectedDay));b.addEventListener('click',()=>{selectedDay=i;if(viewMode==='week')weekOffset=i;makeDays();render()});daysEl.append(b);
+    b.append(weekday,date);b.setAttribute('aria-pressed',String(i===selectedDay));b.addEventListener('click',()=>{selectedDay=i;makeDays();render()});daysEl.append(b);
   }
 }
 function isBookedActivity(pass){
@@ -345,11 +345,7 @@ function render(){
   if(selectedDay!==null)chosenDate.setDate(chosenDate.getDate()+selectedDay);
   let filtered=activities.filter(p=>preferences.businessUnits.includes(Number(p.businessUnit?.id))&&!p.cancelled&&p.duration?.start&&!isBookedActivity(p));
   if(preferences.availability==='available')filtered=filtered.filter(p=>Number(p.slots?.leftToBook)>0||myBookings.some(b=>Number(b.groupActivity?.id)===Number(p.id||p.groupActivity?.id||p.groupActivityProduct?.id)));
-  if(viewMode==='week'){
-    const start=new Date();start.setHours(0,0,0,0);start.setDate(start.getDate()+weekOffset);
-    const end=new Date(start);end.setDate(end.getDate()+7);
-    filtered=filtered.filter(p=>{const d=new Date(p.duration.start);return d>=start&&d<end});
-  }else if(selectedDay!==null){
+  if(viewMode!=='week'&&selectedDay!==null){
     const chosenKey=dayKey(chosenDate);
     filtered=filtered.filter(p=>dayKey(new Date(p.duration.start))===chosenKey);
   }
@@ -369,17 +365,17 @@ function render(){
   resultsEl.replaceChildren();
   if(!filtered.length&&viewMode!=='week'){setStatus(selectedDay===null?'Inga pass matchar dina filter i den valda perioden.':'Inga pass matchar dina filter för den här dagen.');return}
   if(viewMode==='week'){
-    const first=new Date();first.setHours(0,0,0,0);first.setDate(first.getDate()+weekOffset);
-    const last=new Date(first);last.setDate(last.getDate()+6);
+    const first=new Date();first.setHours(0,0,0,0);
+    const last=new Date(first);last.setDate(last.getDate()+13);
     const fmt=new Intl.DateTimeFormat('sv-SE',{day:'numeric',month:'short'});
     weekRangeEl.textContent=fmt.format(first)+' – '+fmt.format(last);
     const grid=document.createElement('div');grid.className='week-grid';
-    for(let offset=0;offset<7;offset++){
+    for(let offset=0;offset<14;offset++){
       const date=new Date(first);date.setDate(date.getDate()+offset);
       const keyDate=dayKey(date),items=filtered.filter(p=>dayKey(new Date(p.duration.start))===keyDate);
       const col=document.createElement('section');col.className='week-day'+(keyDate===dayKey(new Date())?' today':'');
       const heading=document.createElement('div');heading.className='week-day-heading';
-      heading.textContent=(offset===0&&weekOffset===0?'Idag · ':'')+new Intl.DateTimeFormat('sv-SE',{weekday:'long',day:'numeric',month:'short'}).format(date);col.append(heading);
+      heading.textContent=(offset===0?'Idag · ':'')+new Intl.DateTimeFormat('sv-SE',{weekday:'long',day:'numeric',month:'short'}).format(date);col.append(heading);
       if(!items.length){const empty=document.createElement('div');empty.className='week-empty';empty.textContent='Inga pass';col.append(empty)}
       for(const pass of items){
         const card=document.createElement('article');card.className='week-pass';
@@ -406,7 +402,7 @@ function render(){
       }
       grid.append(col);
     }
-    resultsEl.append(grid);setStatus(filtered.length+' pass visas · Rullande 7 dagar');return;
+    resultsEl.append(grid);setStatus(filtered.length+' pass visas · Alla dagar (14 dagar framåt) · Scrolla för fler dagar');return;
   }
   for(const pass of filtered){
     const row=document.createElement('article');row.className='class';
@@ -480,12 +476,10 @@ function render(){
 function setView(mode){
   viewMode=mode;listViewEl.classList.toggle('active',mode==='list');weekViewEl.classList.toggle('active',mode==='week');
   daysEl.hidden=false;weekControlsEl.hidden=mode!=='week';
-  if(mode==='week')weekOffset=selectedDay===null?0:selectedDay;
   render();
 }
 listViewEl.addEventListener('click',()=>setView('list'));
 weekViewEl.addEventListener('click',()=>setView('week'));
-nextWeekEl.addEventListener('click',()=>{weekOffset+=7;render()});
 availabilityEl.addEventListener('change',()=>{preferences.availability=availabilityEl.value;savePreferences();render()});
 passFilterEl.addEventListener('change',()=>{preferences.passFilter=passFilterEl.value;savePreferences();render()});
 async function loadMyBookings(){
