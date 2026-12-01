@@ -309,11 +309,11 @@ function renderMyBookings(){
     const title=document.createElement('div');title.className='booking-name';title.textContent=booking.groupActivity?.name||'Träningspass';
     const meta=document.createElement('div');meta.className='meta';
     meta.textContent=[booking.duration?.start?localDateTime(booking.duration.start):'',booking.businessUnit?.name||''].filter(Boolean).join(' · ');
-    const isWaiting=b.type==='waitingListBooking';
+    const isWaiting=booking.type==='waitingListBooking';
     const label=document.createElement('span');label.className='pill '+(isWaiting?'waiting':'available');label.textContent=isWaiting?'VÄNTELISTA':'DIN BOKNING';
-    if(isWaiting){const position=Number(b.waitingListBooking?.waitingListPosition);const positionPill=document.createElement('span');positionPill.className='pill waiting';positionPill.textContent=Number.isFinite(position)&&position>0?'Köplats: '+position:'Köplats: –';stats.append(positionPill);}
     const activity=activities.find(p=>Number(p.id||p.groupActivity?.id)===Number(booking.groupActivity.id)&&(!booking.businessUnit?.id||Number(p.businessUnit?.id)===Number(booking.businessUnit.id)));
     const stats=document.createElement('div');stats.className='booking-stats';
+    if(isWaiting){const position=Number(booking.waitingListBooking?.waitingListPosition);const positionPill=document.createElement('span');positionPill.className='pill waiting';positionPill.textContent=Number.isFinite(position)&&position>0?'Köplats: '+position:'Köplats: –';stats.append(positionPill);}
     if(activity){
       const total=Number(activity.slots?.total);
       const free=Number(activity.slots?.leftToBook);
