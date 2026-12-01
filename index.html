@@ -43,7 +43,7 @@ select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;b
 .pill{display:inline-block;padding:3px 9px;border-radius:20px;font-size:12px;font-weight:700}
 .pill.available{background:#e2f5e9;color:#087f45}
 .pill.full{background:#fde7ef;color:#a51d50}
-.pill.queue{background:#f1f3f5;color:#46515a;margin-left:6px}
+.pill.queue{background:#f1f3f5;color:#46515a;margin-left:6px}.pill.waiting{background:#fff1d6;color:#805500}
 .fav{background:transparent;color:#b17b00;padding:0 4px;font-size:24px;line-height:1;min-width:34px}.fav:hover{background:#fff8df}
 .note{font-size:12px;color:var(--muted);margin:16px 2px}
 .authbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:16px;padding:12px;background:#f7faf8;border:1px solid var(--line);border-radius:12px}
@@ -301,7 +301,7 @@ function isBookedActivity(pass){
 }
 function renderMyBookings(){
   myBookingsResults.replaceChildren();
-  const bookings=[...myBookings].filter(b=>b?.groupActivityBooking?.id&&b?.groupActivity?.id);
+  const bookings=[...myBookings].filter(b=>b?.groupActivity?.id&&((b.type==='groupActivityBooking'&&b?.groupActivityBooking?.id)||(b.type==='waitingListBooking'&&b?.waitingListBooking?.id)));
   myBookingsSection.hidden=!appPassword||bookings.length===0;
   bookings.sort((a,b)=>new Date(a.duration?.start||0)-new Date(b.duration?.start||0));
   for(const booking of bookings){
@@ -309,7 +309,9 @@ function renderMyBookings(){
     const title=document.createElement('div');title.className='booking-name';title.textContent=booking.groupActivity?.name||'Träningspass';
     const meta=document.createElement('div');meta.className='meta';
     meta.textContent=[booking.duration?.start?localDateTime(booking.duration.start):'',booking.businessUnit?.name||''].filter(Boolean).join(' · ');
-    const label=document.createElement('span');label.className='pill available';label.textContent='DIN BOKNING';
+    const isWaiting=b.type==='waitingListBooking';
+    const label=document.createElement('span');label.className='pill '+(isWaiting?'waiting':'available');label.textContent=isWaiting?'VÄNTELISTA':'DIN BOKNING';
+    if(isWaiting){const position=Number(b.waitingListBooking?.waitingListPosition);const positionPill=document.createElement('span');positionPill.className='pill waiting';positionPill.textContent=Number.isFinite(position)&&position>0?'Köplats: '+position:'Köplats: –';stats.append(positionPill);}
     const activity=activities.find(p=>Number(p.id||p.groupActivity?.id)===Number(booking.groupActivity.id)&&(!booking.businessUnit?.id||Number(p.businessUnit?.id)===Number(booking.businessUnit.id)));
     const stats=document.createElement('div');stats.className='booking-stats';
     if(activity){
@@ -327,8 +329,8 @@ function renderMyBookings(){
     }
     const actions=document.createElement('div');actions.className='booking-actions';
     const cancel=document.createElement('button');cancel.type='button';cancel.className='booking-action cancel';cancel.textContent='Avboka';cancel.disabled=!appPassword;
-    const activityId=Number(booking.groupActivity.id),bookingId=booking.groupActivityBooking.id;
-    cancel.addEventListener('click',()=>cancelClass(activityId,bookingId,booking.groupActivity?.name||'passet',cancel));
+    const activityId=Number(booking.groupActivity.id),bookingId=isWaiting?booking.waitingListBooking.id:booking.groupActivityBooking.id;
+    cancel.addEventListener('click',()=>cancelClass(activityId,bookingId,booking.groupActivity?.name||'passet',cancel,isWaiting?'waitingListBooking':'groupActivityBooking'));
     actions.append(cancel);row.append(title,meta,label,stats,actions);myBookingsResults.append(row);
   }
 }
@@ -529,13 +531,13 @@ async function bookClass(pass,activityId,buttonEl,allowWaitingList=false){
     saveOwnBookings();await loadMyBookings();setStatus(allowWaitingList?'Du är uppskriven på väntelistan.':'Passet är bokat!');render();
   }catch(error){alert('Bokningen misslyckades: '+error.message);render()}
 }
-async function cancelClass(activityId,bookingId,bookingName,buttonEl){
+async function cancelClass(activityId,bookingId,bookingName,buttonEl,bookingType='groupActivityBooking'){
   if(!appPassword)return;
   if(!bookingId)return;
   if(!confirm('Vill du avboka '+bookingName+'?'))return;
   buttonEl.disabled=true;buttonEl.textContent='Avbokar …';
   try{
-    await bookingRequest('/bookings/'+encodeURIComponent(bookingId),{method:'DELETE'});
+    await bookingRequest('/bookings/'+encodeURIComponent(bookingId)+'?bookingType='+encodeURIComponent(bookingType),{method:'DELETE'});
     delete ownBookings[String(activityId)];saveOwnBookings();await loadMyBookings();setStatus('Bokningen är avbokad.');render();
   }catch(error){alert('Avbokningen misslyckades: '+error.message);render()}
 }
