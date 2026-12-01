@@ -118,7 +118,7 @@ activateBookingEl.addEventListener('click',async()=>{
   const candidate=appPasswordEl.value.trim();
   if(!candidate){updateAuthState('Ange bokningslösenordet först.');return}
   activateBookingEl.disabled=true;updateAuthState('Kontrollerar lösenord …');
-  try{await verifyAppPassword(candidate);appPassword=candidate;sessionStorage.setItem(APP_PASSWORD_KEY,candidate);appPasswordEl.value='';setBookingUiActive(true);await loadMyBookings();updateAuthState('Bokningsfunktionerna är aktiverade i den här fliken.');render()}
+  try{await verifyAppPassword(candidate);appPassword=candidate;sessionStorage.setItem(APP_PASSWORD_KEY,candidate);appPasswordEl.value='';setBookingUiActive(true);await refresh();updateAuthState('Bokningsfunktionerna är aktiverade i den här fliken.')}
   catch(error){appPassword='';sessionStorage.removeItem(APP_PASSWORD_KEY);updateAuthState(error.message)}
   finally{activateBookingEl.disabled=false}
 });
