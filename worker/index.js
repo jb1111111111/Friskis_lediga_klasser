@@ -25,7 +25,9 @@ function validSecret(supplied, expected) {
   return diff === 0;
 }
 function appAuthorized(request, env) {
-  return validSecret(request.headers.get("X-App-Username") || "", env.APP_USERNAME) &&
+  // Use the existing BRP username as the app username unless APP_USERNAME is explicitly configured.
+  const appUsername = env.APP_USERNAME || env.BRP_USERNAME;
+  return validSecret(request.headers.get("X-App-Username") || "", appUsername) &&
     validSecret(request.headers.get("X-App-Password") || "", env.APP_PASSWORD);
 }
 async function brpLogin(env) {
@@ -65,10 +67,10 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/" && request.method === "GET") return jsonResponse({ message: "Friskis API is running. Use /classes." });
     if (request.method === "POST" && url.pathname === "/verify") {
-      if (!env.APP_USERNAME || !env.APP_PASSWORD) return jsonResponse({ error: "APP_USERNAME and APP_PASSWORD must be configured in Cloudflare" }, 503);
+      if (!(env.APP_USERNAME || env.BRP_USERNAME) || !env.APP_PASSWORD) return jsonResponse({ error: "BRP_USERNAME (or APP_USERNAME) and APP_PASSWORD must be configured in Cloudflare" }, 503);
       let body;
       try { body = await request.json(); } catch { return jsonResponse({ error: "Invalid JSON body" }, 400); }
-      if (!validSecret(body?.username, env.APP_USERNAME) || !validSecret(body?.password, env.APP_PASSWORD)) {
+      if (!validSecret(body?.username, env.APP_USERNAME || env.BRP_USERNAME) || !validSecret(body?.password, env.APP_PASSWORD)) {
         return jsonResponse({ error: "Fel användarnamn eller lösenord" }, 401);
       }
       return jsonResponse({ success: true });
@@ -110,7 +112,7 @@ export default {
         return jsonResponse({ product, fetchedAt: new Date().toISOString() });
       }
       if (request.method === "GET" && url.pathname === "/bookings") {
-        if (!env.APP_USERNAME || !env.APP_PASSWORD) return jsonResponse({ error: "APP_USERNAME and APP_PASSWORD must be configured in Cloudflare" }, 503);
+        if (!(env.APP_USERNAME || env.BRP_USERNAME) || !env.APP_PASSWORD) return jsonResponse({ error: "BRP_USERNAME (or APP_USERNAME) and APP_PASSWORD must be configured in Cloudflare" }, 503);
         if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
         const token = await brpLogin(env);
         const startTimePoint = url.searchParams.get("startTimePoint") || new Date().toISOString();
@@ -122,7 +124,7 @@ export default {
         return jsonResponse({ bookings, count: bookings.length, fetchedAt: new Date().toISOString() });
       }
       if (request.method === "POST" || request.method === "DELETE") {
-        if (!env.APP_USERNAME || !env.APP_PASSWORD) return jsonResponse({ error: "APP_USERNAME and APP_PASSWORD must be configured in Cloudflare" }, 503);
+        if (!(env.APP_USERNAME || env.BRP_USERNAME) || !env.APP_PASSWORD) return jsonResponse({ error: "BRP_USERNAME (or APP_USERNAME) and APP_PASSWORD must be configured in Cloudflare" }, 503);
         if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
         const token = await brpLogin(env);
         if (request.method === "POST" && url.pathname === "/bookings") {
