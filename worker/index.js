@@ -123,7 +123,9 @@ export default {
         const match = url.pathname.match(/^\/bookings\/(\d+)$/);
         if (request.method === "DELETE" && match) {
           const bookingId = match[1];
-          const response = await fetch(`${API_BASE}/customers/${CUSTOMER_ID}/bookings/groupactivities/${bookingId}?allowLateCancellationWithNoShow=false&bookingType=groupActivityBooking`, {
+          const requestedType = url.searchParams.get("bookingType") || "groupActivityBooking";
+          const bookingType = requestedType === "waitingListBooking" ? "waitingListBooking" : "groupActivityBooking";
+          const response = await fetch(`${API_BASE}/customers/${CUSTOMER_ID}/bookings/groupactivities/${bookingId}?allowLateCancellationWithNoShow=false&bookingType=${encodeURIComponent(bookingType)}`, {
             method: "DELETE", headers: brpHeaders(token)
           });
           const data = await readBrpResponse(response);
