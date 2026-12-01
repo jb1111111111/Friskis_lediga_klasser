@@ -117,7 +117,7 @@ export default {
             body: JSON.stringify({ groupActivity, allowWaitingList: body?.allowWaitingList === true })
           });
           const data = await readBrpResponse(response);
-          if (!response.ok) return jsonResponse({ error: "BRP kunde inte boka passet", status: response.status, details: data }, response.status >= 400 && response.status < 500 ? response.status : 502);
+          if (!response.ok) return jsonResponse({ error: "BRP kunde inte boka passet", status: response.status, details: data }, response.status === 401 ? 502 : (response.status >= 400 && response.status < 500 ? response.status : 502));
           return jsonResponse({ success: true, booking: data }, response.status);
         }
         const match = url.pathname.match(/^\/bookings\/(\d+)$/);
