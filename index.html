@@ -59,13 +59,15 @@ select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;b
 </style>
 </head>
 <body><main>
-<div class="top"><div><h1>Friskis – lediga klasser</h1><p class="sub">Hitta pass och spara dina favoriter.</p></div><button id="refresh">Uppdatera klasser</button></div>
+<div class="top"><div><h1>Friskis – lediga klasser</h1><p class="sub">Hitta pass och spara dina favoriter.</p></div><button id="refresh" hidden>Uppdatera klasser</button></div>
 <section class="panel">
   <div class="authbar">
-    <input id="appPassword" type="password" autocomplete="current-password" placeholder="Bokningslösenord" aria-label="Bokningslösenord">
-    <button id="activateBooking" type="button">Aktivera bokning</button>
-    <span id="authState" class="auth-state">Bokning är låst tills du anger ditt separata bokningslösenord.</span>
+    <input id="appUsername" type="text" autocomplete="username" placeholder="Användarnamn" aria-label="Användarnamn">
+    <input id="appPassword" type="password" autocomplete="current-password" placeholder="Lösenord" aria-label="Lösenord">
+    <button id="activateBooking" type="button">Logga in</button>
+    <span id="authState" class="auth-state">Logga in med användarnamn och lösenord för att se klasserna.</span>
   </div>
+  <div id="appContent" hidden>
   <div id="myBookingsSection" hidden>
     <h2 class="bookings-title">Mina bokningar</h2>
     <div id="myBookingsResults"></div>
@@ -86,52 +88,59 @@ select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;b
   <div id="days" class="days" aria-label="Välj dag"></div>
   <div id="status" class="status">Tryck på Uppdatera klasser för att hämta aktuell information.</div>
   <div id="results"></div>
-  <div class="logout-area"><button id="logoutBooking" type="button" class="booking-action cancel" hidden>Logga ut</button></div>
+  <div class="logout-area"><button id="logoutBooking" type="button" class="booking-action cancel">Logga ut</button></div>
+  </div>
 </section>
 <p class="note">Dina filter och favoriter sparas automatiskt i den här webbläsaren. Datumvalet börjar alltid på dagens datum. Listan omfattar 14 dagar framåt. Bokningslösenordet sparas endast i den aktuella flikens session. Mina bokningar hämtas direkt från Friskis och inkluderar även bokningar som gjorts på andra enheter.</p>
 <script>
 const API='https://friskis-api.benny-larsson-23a.workers.dev';
 const BUSINESS_UNITS=[6184,6186,6185,6188,6187];
 const BOOKING_STORAGE_KEY='friskisBookingsV1';
+const APP_USERNAME_KEY='friskisAppUsername';
 const APP_PASSWORD_KEY='friskisAppPassword';
+const appUsernameEl=document.querySelector('#appUsername');
 const appPasswordEl=document.querySelector('#appPassword');
 const activateBookingEl=document.querySelector('#activateBooking');
 const logoutBookingEl=document.querySelector('#logoutBooking');
 const authStateEl=document.querySelector('#authState');
-function setBookingUiActive(active){
-  appPasswordEl.hidden=active;
-  activateBookingEl.hidden=active;
+const appContentEl=document.querySelector('#appContent');
+const refreshButton=document.querySelector('#refresh');
+let appUsername=sessionStorage.getItem(APP_USERNAME_KEY)||'';
+let appPassword=sessionStorage.getItem(APP_PASSWORD_KEY)||'';
+function setAuthenticated(active){
+  appContentEl.hidden=!active;refreshButton.hidden=!active;
+  appUsernameEl.hidden=active;appPasswordEl.hidden=active;activateBookingEl.hidden=active;
   logoutBookingEl.hidden=!active;
 }
-let appPassword=sessionStorage.getItem(APP_PASSWORD_KEY)||'';
 let ownBookings={};
 try{ownBookings=JSON.parse(localStorage.getItem(BOOKING_STORAGE_KEY)||'{}')||{}}catch{ownBookings={}}
 function saveOwnBookings(){try{localStorage.setItem(BOOKING_STORAGE_KEY,JSON.stringify(ownBookings))}catch{}}
-function updateAuthState(message){authStateEl.textContent=message|| (appPassword?'Bokningsfunktionerna är aktiverade i den här fliken.':'Bokning är låst tills du anger ditt separata bokningslösenord.')}
-async function verifyAppPassword(password){
-  const response=await fetch(API+'/verify',{method:'POST',headers:{'Content-Type':'application/json','X-App-Password':password},body:'{}'});
+function updateAuthState(message){authStateEl.textContent=message}
+async function verifyAppCredentials(username,password){
+  const response=await fetch(API+'/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
   const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.error||'Kunde inte verifiera lösenordet');
+  if(!response.ok)throw new Error(data.error||'Fel användarnamn eller lösenord');
   return true;
 }
 activateBookingEl.addEventListener('click',async()=>{
-  const candidate=appPasswordEl.value.trim();
-  if(!candidate){updateAuthState('Ange bokningslösenordet först.');return}
-  activateBookingEl.disabled=true;updateAuthState('Kontrollerar lösenord …');
-  try{await verifyAppPassword(candidate);appPassword=candidate;sessionStorage.setItem(APP_PASSWORD_KEY,candidate);appPasswordEl.value='';setBookingUiActive(true);await refresh();updateAuthState('Bokningsfunktionerna är aktiverade i den här fliken.')}
-  catch(error){appPassword='';sessionStorage.removeItem(APP_PASSWORD_KEY);updateAuthState(error.message)}
+  const username=appUsernameEl.value.trim(),password=appPasswordEl.value;
+  if(!username||!password){updateAuthState('Fyll i både användarnamn och lösenord.');return}
+  activateBookingEl.disabled=true;updateAuthState('Kontrollerar inloggningen …');
+  try{
+    await verifyAppCredentials(username,password);
+    appUsername=username;appPassword=password;
+    sessionStorage.setItem(APP_USERNAME_KEY,username);sessionStorage.setItem(APP_PASSWORD_KEY,password);
+    appUsernameEl.value='';appPasswordEl.value='';setAuthenticated(true);
+    await refresh();updateAuthState('Du är inloggad.');
+  }catch(error){appUsername='';appPassword='';sessionStorage.removeItem(APP_USERNAME_KEY);sessionStorage.removeItem(APP_PASSWORD_KEY);setAuthenticated(false);updateAuthState(error.message)}
   finally{activateBookingEl.disabled=false}
 });
 logoutBookingEl.addEventListener('click',()=>{
-  appPassword='';
-  sessionStorage.removeItem(APP_PASSWORD_KEY);
-  myBookings=[];
-  setBookingUiActive(false);
-  updateAuthState('Du har loggat ut. Bokning är låst tills du aktiverar den igen.');
-  render();
+  appUsername='';appPassword='';sessionStorage.removeItem(APP_USERNAME_KEY);sessionStorage.removeItem(APP_PASSWORD_KEY);
+  myBookings=[];activities=[];resultsEl.replaceChildren();myBookingsResults.replaceChildren();myBookingsSection.hidden=true;
+  setAuthenticated(false);updateAuthState('Du har loggat ut.');
 });
-if(appPassword){setBookingUiActive(true);updateAuthState('Bokningsfunktionerna är aktiverade i den här fliken.')}
-else{setBookingUiActive(false)}
+setAuthenticated(false);
 
 const STORAGE_KEY='friskisClassPreferencesV1';
 const statusEl=document.querySelector('#status'),resultsEl=document.querySelector('#results'),button=document.querySelector('#refresh');
@@ -226,7 +235,7 @@ async function loadPassDescription(pass,buttonEl,container){
   try{
     let description=descriptionCache.get(key);
     if(description===undefined){
-      const response=await fetch(API+'/description?productId='+encodeURIComponent(productId)+'&businessUnit='+encodeURIComponent(businessUnitId),{method:'GET',cache:'no-store'});
+      const response=await fetch(API+'/description?productId='+encodeURIComponent(productId)+'&businessUnit='+encodeURIComponent(businessUnitId),{method:'GET',cache:'no-store',headers:{'X-App-Username':appUsername,'X-App-Password':appPassword}});
       const data=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(data.error||('HTTP '+response.status));
       description=passDescriptionFromProduct(data.product);
@@ -490,7 +499,7 @@ weekViewEl.addEventListener('click',()=>setView('week'));
 availabilityEl.addEventListener('change',()=>{preferences.availability=availabilityEl.value;savePreferences();render()});
 passFilterEl.addEventListener('change',()=>{preferences.passFilter=passFilterEl.value;savePreferences();render()});
 async function loadMyBookings(){
-  if(!appPassword){myBookings=[];return}
+  if(!appUsername||!appPassword){myBookings=[];return}
   const midnight=new Date();midnight.setHours(0,0,0,0);
   const query='?startTimePoint='+encodeURIComponent(midnight.toISOString());
   const data=await bookingRequest('/bookings'+query,{method:'GET'});
@@ -499,7 +508,8 @@ async function loadMyBookings(){
 async function refresh(){
   button.disabled=true;setStatus('Hämtar aktuella pass …');
   try{
-    const response=await fetch(API+'/classes',{method:'GET',cache:'no-store'});
+    if(!appUsername||!appPassword)throw new Error('Logga in för att hämta klasser.');
+    const response=await fetch(API+'/classes',{method:'GET',cache:'no-store',headers:{'X-App-Username':appUsername,'X-App-Password':appPassword}});
     if(!response.ok){let detail='';try{const err=await response.json();detail=err.error||err.message||''}catch{}throw new Error('Worker svarade med HTTP '+response.status+(detail?' – '+detail:''))}
     const payload=await response.json();activities=getActivities(payload);
     if(appPassword){try{await loadMyBookings()}catch(error){if(error.message.includes('lösenord'))throw error;updateAuthState('Passlistan hämtades, men Mina bokningar kunde inte läsas: '+error.message)}}
@@ -509,9 +519,9 @@ async function refresh(){
   finally{button.disabled=false}
 }
 async function bookingRequest(path,options={}){
-  const response=await fetch(API+path,{...options,headers:{...(options.headers||{}),'X-App-Password':appPassword}});
+  const response=await fetch(API+path,{...options,headers:{...(options.headers||{}),'X-App-Username':appUsername,'X-App-Password':appPassword}});
   const data=await response.json().catch(()=>null);
-  if(!response.ok){if(response.status===401){appPassword='';sessionStorage.removeItem(APP_PASSWORD_KEY);updateAuthState('Lösenordet godkändes inte längre. Aktivera bokning igen.')}throw new Error(data?.error||('HTTP '+response.status))}
+  if(!response.ok){if(response.status===401){appUsername='';appPassword='';sessionStorage.removeItem(APP_USERNAME_KEY);sessionStorage.removeItem(APP_PASSWORD_KEY);setAuthenticated(false);updateAuthState('Inloggningen gäller inte längre. Logga in igen.')}throw new Error(data?.error||('HTTP '+response.status))}
   return data;
 }
 async function bookClass(pass,activityId,buttonEl,allowWaitingList=false){
@@ -545,4 +555,10 @@ async function cancelClass(activityId,bookingId,bookingName,buttonEl,bookingType
 button.addEventListener('click',refresh);
 renderFacilityFilters();
 makeDays();
+if(appUsername&&appPassword){
+  verifyAppCredentials(appUsername,appPassword).then(()=>{setAuthenticated(true);refresh();updateAuthState('Du är inloggad.')}).catch(()=>{
+    appUsername='';appPassword='';sessionStorage.removeItem(APP_USERNAME_KEY);sessionStorage.removeItem(APP_PASSWORD_KEY);
+    setAuthenticated(false);updateAuthState('Din sparade inloggning är inte längre giltig. Logga in igen.');
+  });
+}
 </script></main></body></html>
