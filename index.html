@@ -384,8 +384,10 @@ function render(){
         const time=document.createElement('div');time.className='week-pass-time';time.textContent=new Intl.DateTimeFormat('sv-SE',{hour:'2-digit',minute:'2-digit'}).format(new Date(pass.duration.start));
         const name=document.createElement('div');name.className='week-pass-name';name.textContent=pass.name||pass.groupActivityProduct?.name||'Träningspass';
         const meta=document.createElement('div');meta.className='week-pass-meta';meta.textContent=pass.businessUnit?.name||'';
-        const spots=document.createElement('div');spots.className='week-pass-meta';spots.textContent='Lediga: '+(Number(pass.slots?.leftToBook)||0);
-        card.append(star,time,name,meta,spots);
+        const stats=document.createElement('div');stats.className='week-pass-meta';
+        const total=Number(pass.slots?.total),free=Number(pass.slots?.leftToBook),queue=waitingListSize(pass);
+        stats.textContent=(Number.isFinite(total)&&total>=0?'Totalt: '+total+' · ':'')+'Lediga: '+(Number.isFinite(free)&&free>=0?free:0)+' · På kö: '+(queue===null?'–':queue);
+        card.append(star,time,name,meta,stats);
         const id=Number(pass.id||pass.groupActivity?.id||pass.groupActivityProduct?.id);
         if(Number.isSafeInteger(id)&&id>0){
           const actions=document.createElement('div');actions.className='booking-actions';
