@@ -519,8 +519,8 @@ async function bookClass(pass,activityId,buttonEl,allowWaitingList=false){
   buttonEl.disabled=true;buttonEl.textContent=allowWaitingList?'Ställer dig i kö …':'Bokar …';
   try{
     const data=await bookingRequest('/bookings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({groupActivity:activityId,allowWaitingList})});
-    const bookingId=data?.booking?.groupActivityBooking?.id;
-    if(!bookingId)throw new Error('BRP bekräftade bokningen men inget boknings-ID kom tillbaka. Kontrollera Mina bokningar innan du försöker igen.');
+    const bookingId=data?.booking?.waitingListBooking?.id||data?.booking?.groupActivityBooking?.id||data?.waitingListBooking?.id||data?.groupActivityBooking?.id;
+    if(!bookingId){await loadMyBookings();setStatus(allowWaitingList?'Bokningsförfrågan skickad. Kontrollera Mina bokningar för köplats.':'Bokningsförfrågan skickad. Kontrollera Mina bokningar.');render();return;}
     ownBookings[String(activityId)]={bookingId:String(bookingId),name:pass.name||'Träningspass',start:pass.duration?.start};
     saveOwnBookings();await loadMyBookings();setStatus(allowWaitingList?'Du är uppskriven på väntelistan.':'Passet är bokat!');render();
   }catch(error){alert('Bokningen misslyckades: '+error.message);render()}
