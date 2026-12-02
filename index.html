@@ -139,7 +139,7 @@ activateBookingEl.addEventListener('click',async()=>{
 });
 logoutBookingEl.addEventListener('click',()=>{
   appUsername='';appPassword='';sessionStorage.removeItem(APP_USERNAME_KEY);sessionStorage.removeItem(APP_PASSWORD_KEY);
-  myBookings=[];autoBookings=[];activities=[];resultsEl.replaceChildren();myBookingsResults.replaceChildren();myBookingsSection.hidden=true;myAutoBookingsResults.replaceChildren();myAutoBookingsSection.hidden=true;
+  myBookings=[];autoBookings=[];autoBookingApiReady=false;activities=[];resultsEl.replaceChildren();myBookingsResults.replaceChildren();myBookingsSection.hidden=true;myAutoBookingsResults.replaceChildren();myAutoBookingsSection.hidden=true;
   setAuthenticated(false);updateAuthState('Du har loggat ut.');
 });
 setAuthenticated(false);
