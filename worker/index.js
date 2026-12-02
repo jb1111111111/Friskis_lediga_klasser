@@ -291,6 +291,9 @@ export class AutoBookingObject {
     if (!item || item.status === "cancelled" || item.status === "confirmed" || item.status === "booked" || item.status === "waitlisted") return;
     const now = Date.now(); const openAt = new Date(item.open_at).getTime();
     if (now < openAt) { await this.state.storage.setAlarm(openAt); return; }
+    const lockStub = this.env.BOOKING_LOCK.get(this.env.BOOKING_LOCK.idFromName("global"));
+    const lockResponse = await lockStub.fetch("https://booking-lock.internal/acquire", { method: "POST" });
+    if (!lockResponse.ok) { await this.state.storage.setAlarm(Date.now() + 1000); return; }
     const schedule = [0, 5, 10, 15, 35, 55, 75];
     const attempt = Number(item.attempts || 0) + 1;
     await db.prepare("UPDATE autobookings SET status = 'trying', attempts = ?, updated_at = ? WHERE id = ?").bind(attempt, new Date().toISOString(), id).run();
