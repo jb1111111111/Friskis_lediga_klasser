@@ -78,6 +78,51 @@ export default {
 
     if (!env.BRP_USERNAME || !env.BRP_PASSWORD) return jsonResponse({ error: "BRP credentials are not configured" }, 500);
     try {
+      if (url.pathname === "/autobookings" && request.method === "GET") {
+        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        const result = await env.DB.prepare("SELECT * FROM autobookings WHERE status <> 'confirmed' AND status <> 'cancelled' ORDER BY start_at").all();
+        return jsonResponse({ autobookings: result.results || [] });
+      }
+      if (url.pathname === "/autobookings" && request.method === "POST") {
+        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        let body; try { body = await request.json(); } catch { return jsonResponse({ error: "Invalid JSON body" }, 400); }
+        const activityId = Number(body?.activityId);
+        if (!Number.isSafeInteger(activityId) || activityId <= 0) return jsonResponse({ error: "Ogiltigt pass-ID" }, 400);
+        const token = await brpLogin(env);
+        const now = new Date(); const end = new Date(now.getTime() + 14 * 86400000);
+        const params = new URLSearchParams(); for (const id of BUSINESS_UNITS) params.append("businessUnit", String(id));
+        params.set("customer", String(CUSTOMER_ID)); params.set("groupActivitiesFor", "web"); params.set("period.start", now.toISOString()); params.set("period.end", end.toISOString()); params.set("webCategory", "22");
+        const classResponse = await fetch(`${API_BASE}/apps/59/groupactivities?${params.toString()}`, { headers: brpHeaders(token) });
+        const classData = await readBrpResponse(classResponse);
+        if (!classResponse.ok) return jsonResponse({ error: "Kunde inte kontrollera passet hos BRP", details: classData }, 502);
+        const classes = Array.isArray(classData) ? classData : classData?.groupActivities || classData?.items || classData?.data || classData?.results || [];
+        const pass = classes.find(x => Number(x.id || x.groupActivity?.id) === activityId && BUSINESS_UNITS.includes(Number(x.businessUnit?.id)) && !x.cancelled);
+        if (!pass || !pass.duration?.start || !pass.duration?.end) return jsonResponse({ error: "Passet finns inte längre bland de bokningsbara passen." }, 404);
+        const startAt = new Date(pass.duration.start); const endAt = new Date(pass.duration.end);
+        const opensAt = new Date(endAt.getTime()); opensAt.setDate(opensAt.getDate() - 7); opensAt.setMinutes(opensAt.getMinutes() + 30);
+        if (opensAt.getTime() <= Date.now()) return jsonResponse({ error: "Passet har redan öppnat för bokning. Använd den vanliga bokningsknappen." }, 409);
+        if (startAt.getTime() - Date.now() <= 6 * 60000) return jsonResponse({ error: "Det är för sent att boka passet." }, 409);
+        const duplicate = await env.DB.prepare("SELECT id FROM autobookings WHERE activity_id = ? AND status IN ('pending','trying') LIMIT 1").bind(activityId).first();
+        if (duplicate) return jsonResponse({ error: "Det finns redan en aktiv autobokning för passet." }, 409);
+        const id = crypto.randomUUID(); const createdAt = new Date().toISOString();
+        await env.DB.prepare("INSERT INTO autobookings (id, activity_id, name, business_unit_id, business_unit_name, start_at, end_at, open_at, status, attempts, last_error, booking_id, booking_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, NULL, NULL, NULL, ?, ?)").bind(id, activityId, pass.name || pass.groupActivityProduct?.name || "Träningspass", Number(pass.businessUnit.id), pass.businessUnit.name || "", startAt.toISOString(), endAt.toISOString(), opensAt.toISOString(), createdAt, createdAt).run();
+        const stub = env.AUTOBOOKING.get(env.AUTOBOOKING.idFromName(id));
+        await stub.fetch("https://autobooking.internal/schedule", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, runAt: opensAt.getTime() }) });
+        return jsonResponse({ success: true, autobooking: { id, activity_id: activityId, status: "pending", open_at: opensAt.toISOString() } }, 201);
+      }
+      const autoMatch = url.pathname.match(/^\/autobookings\/([a-f0-9-]+)(?:\/(confirm))?$/i);
+      if (autoMatch && request.method === "DELETE" && !autoMatch[2]) {
+        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        const id = autoMatch[1];
+        await env.DB.prepare("UPDATE autobookings SET status = 'cancelled', updated_at = ? WHERE id = ? AND status IN ('pending','trying')").bind(new Date().toISOString(), id).run();
+        const stub = env.AUTOBOOKING.get(env.AUTOBOOKING.idFromName(id)); await stub.fetch("https://autobooking.internal/cancel", { method: "POST" });
+        return jsonResponse({ success: true });
+      }
+      if (autoMatch && request.method === "POST" && autoMatch[2]) {
+        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        await env.DB.prepare("UPDATE autobookings SET status = 'confirmed', updated_at = ? WHERE id = ? AND status = 'failed'").bind(new Date().toISOString(), autoMatch[1]).run();
+        return jsonResponse({ success: true });
+      }
       if (request.method === "GET" && url.pathname === "/classes") {
         if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
         const token = await brpLogin(env);
@@ -159,3 +204,58 @@ export default {
     }
   }
 };
+
+export class AutoBookingObject {
+  constructor(state, env) { this.state = state; this.env = env; }
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/schedule" && request.method === "POST") { const body = await request.json(); await this.state.storage.put("autobookingId", body.id); await this.state.storage.setAlarm(Math.max(Date.now(), Number(body.runAt))); return new Response("scheduled"); }
+    if (url.pathname === "/cancel") { await this.state.storage.deleteAlarm(); return new Response("cancelled"); }
+    return new Response("not found", { status: 404 });
+  }
+  async alarm() {
+    const id = await this.state.storage.get("autobookingId"); if (!id) return;
+    const db = this.env.DB; const item = await db.prepare("SELECT * FROM autobookings WHERE id = ?").bind(id).first();
+    if (!item || item.status === "cancelled" || item.status === "confirmed" || item.status === "booked" || item.status === "waitlisted") return;
+    const now = Date.now(); const openAt = new Date(item.open_at).getTime();
+    if (now < openAt) { await this.state.storage.setAlarm(openAt); return; }
+    const schedule = [0, 5, 10, 15, 35, 55, 75];
+    const attempt = Number(item.attempts || 0) + 1;
+    await db.prepare("UPDATE autobookings SET status = 'trying', attempts = ?, updated_at = ? WHERE id = ?").bind(attempt, new Date().toISOString(), id).run();
+    try {
+      const token = await brpLogin(this.env);
+      const bookingsUrl = `${API_BASE}/customers/${CUSTOMER_ID}/bookings/groupactivities?startTimePoint=${encodeURIComponent(new Date(0).toISOString())}`;
+      const bookingsResponse = await fetch(bookingsUrl, { headers: brpHeaders(token) }); const bookingsData = await readBrpResponse(bookingsResponse);
+      if (!bookingsResponse.ok) throw new Error("Kunde inte kontrollera befintliga bokningar hos BRP (" + bookingsResponse.status + ")");
+      const bookings = Array.isArray(bookingsData) ? bookingsData : bookingsData?.items || bookingsData?.data || bookingsData?.results || [];
+      const already = bookings.find(b => Number(b.groupActivity?.id) === Number(item.activity_id) && (b.groupActivityBooking?.id || b.waitingListBooking?.id));
+      if (already) { const isQueue = Boolean(already.waitingListBooking?.id); const bid = already.waitingListBooking?.id || already.groupActivityBooking?.id; await db.prepare("UPDATE autobookings SET status = ?, booking_id = ?, booking_type = ?, last_error = NULL, updated_at = ? WHERE id = ?").bind(isQueue ? "waitlisted" : "booked", String(bid), isQueue ? "waitingListBooking" : "groupActivityBooking", new Date().toISOString(), id).run(); return; }
+      const passDate = new Date(item.start_at); const weekStart = new Date(passDate); weekStart.setHours(0,0,0,0); weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7)); const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 7);
+      const regularThisWeek = bookings.filter(b => b.groupActivityBooking?.id && b.duration?.start && new Date(b.duration.start) >= weekStart && new Date(b.duration.start) < weekEnd);
+      if (regularThisWeek.length >= 5) throw new Error("Maxgränsen på fem bokade pass per vecka är nådd.");
+      const overlap = bookings.find(b => b.groupActivityBooking?.id && b.duration?.start && b.duration?.end && new Date(b.duration.start) < new Date(item.end_at) && new Date(b.duration.end) > new Date(item.start_at));
+      if (overlap) throw new Error("Du har redan ett annat bokat pass som överlappar i tid.");
+      const queueCount = bookings.filter(b => b.waitingListBooking?.id).length;
+      const currentParams = new URLSearchParams(); for (const bu of BUSINESS_UNITS) currentParams.append("businessUnit", String(bu)); currentParams.set("customer", String(CUSTOMER_ID)); currentParams.set("groupActivitiesFor", "web"); currentParams.set("period.start", new Date().toISOString()); currentParams.set("period.end", new Date(Date.now()+14*86400000).toISOString()); currentParams.set("webCategory", "22");
+      const currentResponse = await fetch(`${API_BASE}/apps/59/groupactivities?${currentParams.toString()}`, { headers: brpHeaders(token) }); const currentData = await readBrpResponse(currentResponse);
+      if (!currentResponse.ok) throw new Error("Kunde inte kontrollera passet hos BRP (" + currentResponse.status + ")");
+      const currentList = Array.isArray(currentData) ? currentData : currentData?.groupActivities || currentData?.items || currentData?.data || currentData?.results || [];
+      const currentPass = currentList.find(p => Number(p.id || p.groupActivity?.id) === Number(item.activity_id));
+      if (!currentPass || currentPass.cancelled) throw new Error("Passet är inställt eller finns inte längre hos BRP.");
+      const seats = Number(currentPass.slots?.leftToBook || 0); const allowWaitingList = seats <= 0;
+      if (allowWaitingList && queueCount >= 5) throw new Error("Du har redan fem aktiva reservplatser.");
+      const bookResponse = await fetch(`${API_BASE}/customers/${CUSTOMER_ID}/bookings/groupactivities`, { method: "POST", headers: brpHeaders(token), body: JSON.stringify({ groupActivity: Number(item.activity_id), allowWaitingList }) });
+      const bookData = await readBrpResponse(bookResponse);
+      if (bookResponse.ok) {
+        const waiting = Boolean(bookData?.waitingListBooking || bookData?.booking?.waitingListBooking); const booking = bookData?.groupActivityBooking || bookData?.booking?.groupActivityBooking || bookData?.waitingListBooking || bookData?.booking?.waitingListBooking;
+        const bookingId = booking?.id || null; await db.prepare("UPDATE autobookings SET status = ?, booking_id = ?, booking_type = ?, last_error = NULL, updated_at = ? WHERE id = ?").bind(waiting ? "waitlisted" : "booked", bookingId ? String(bookingId) : null, waiting ? "waitingListBooking" : "groupActivityBooking", new Date().toISOString(), id).run(); return;
+      }
+      throw new Error((bookData?.error || bookData?.message || "BRP avvisade bokningsförsöket") + " (HTTP " + bookResponse.status + ")");
+    } catch (error) {
+      const message = String(error?.message || error).slice(0, 500);
+      if (attempt >= schedule.length) { await db.prepare("UPDATE autobookings SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?").bind(message, new Date().toISOString(), id).run(); return; }
+      await db.prepare("UPDATE autobookings SET status = 'pending', last_error = ?, updated_at = ? WHERE id = ?").bind(message, new Date().toISOString(), id).run();
+      await this.state.storage.setAlarm(Math.max(Date.now() + 1000, openAt + schedule[attempt] * 1000));
+    }
+  }
+}
