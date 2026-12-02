@@ -2,12 +2,11 @@ name = "friskis-api"
 main = "index.js"
 compatibility_date = "2026-11-26"
 
-# Skapa databasen med: npx wrangler d1 create friskis-autobookings
-# Ersätt database_id med ID:t från kommandots svar.
+# D1 database for autobookings and push subscriptions.
 [[d1_databases]]
 binding = "DB"
 database_name = "friskis-autobookings"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "7e1c24bf-2e6d-4ee5-b7df-e9a28505437c"
 migrations_dir = "migrations"
 
 [[durable_objects.bindings]]
