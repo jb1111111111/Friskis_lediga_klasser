@@ -388,7 +388,7 @@ function renderAutoBookings(){
     myAutoBookingsResults.append(row);
   }
 }
-async function loadAutoBookings(){if(!appUsername||!appPassword){autoBookings=[];return}const data=await bookingRequest('/autobookings',{method:'GET'});autoBookings=Array.isArray(data?.autobookings)?data.autobookings:[];autoBookingApiReady=true}
+async function loadAutoBookings(){if(!appUsername||!appPassword){autoBookings=[];autoBookingApiReady=false;return}const data=await bookingRequest('/autobookings',{method:'GET'});autoBookings=Array.isArray(data?.autobookings)?data.autobookings:[];autoBookingApiReady=true}
 async function createAutoBooking(pass,activityId,buttonEl){if(!appPassword)return;buttonEl.disabled=true;buttonEl.textContent='Sparar autobokning …';try{await bookingRequest('/autobookings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({activityId})});await loadAutoBookings();render();setStatus('Autobokningen är sparad på Cloudflare.')}catch(error){alert('Kunde inte skapa autobokning: '+error.message);render()}}
 function render(){
   renderMyBookings();renderAutoBookings();
