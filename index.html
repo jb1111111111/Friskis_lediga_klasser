@@ -525,7 +525,7 @@ function render(){
         const autoItem=autoBookings.find(x=>Number(x.activity_id)===activityId&&['pending','trying','failed'].includes(x.status));
         if(bookingNotOpen){
           book.textContent=autoItem?(autoItem.status==='failed'?'Autobokning misslyckades':'Autobokning aktiv'):'Boka automatiskt';
-          book.disabled=!appPassword||Boolean(autoItem);
+          book.disabled=!appPassword||autoItem?.status==='failed';
           book.title=autoItem?'En autobokning är registrerad på Cloudflare':'Boka automatiskt när passet öppnar '+bookingOpensLabel(opensAt).toLowerCase();
           if(!autoItem)book.addEventListener('click',()=>createAutoBooking(pass,activityId,book));
           if(autoItem&&['pending','trying'].includes(autoItem.status)){book.classList.add('cancel');book.addEventListener('click',async()=>{if(!confirm('Avbryta autobokningen?'))return;book.disabled=true;try{await bookingRequest('/autobookings/'+encodeURIComponent(autoItem.id),{method:'DELETE'});await loadAutoBookings();render()}catch(e){alert(e.message)}})}
