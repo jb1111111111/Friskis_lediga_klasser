@@ -576,7 +576,7 @@ async function refresh(){
   try{
     if(!appUsername||!appSession)throw new Error('Logga in för att hämta klasser.');
     const response=await fetch(API+'/classes',{method:'GET',cache:'no-store',headers:{'X-App-Session':appSession}});
-    if(!response.ok){let detail='';try{const err=await response.json();detail=err.error||err.message||''}catch{}throw new Error('Worker svarade med HTTP '+response.status+(detail?' – '+detail:''))}
+    if(!response.ok){let detail='';try{const err=await response.json();detail=err.error||err.message||''}catch{}if(response.status===401){appUsername='';appSession='';localStorage.removeItem(APP_USERNAME_KEY);localStorage.removeItem(APP_SESSION_KEY);setAuthenticated(false);updateAuthState('Inloggningen har gått ut. Logga in igen.')}throw new Error('Worker svarade med HTTP '+response.status+(detail?' – '+detail:''))}
     const payload=await response.json();activities=getActivities(payload);
     if(appSession){try{await loadMyBookings();await loadAutoBookings()}catch(error){if(error.message.includes('lösenord'))throw error;updateAuthState('Klasserna hämtades, men bokningsstatus kunde inte läsas: '+error.message)}}
     if(!activities.length)throw new Error('Svaret innehöll ingen lista med pass. Kontrollera Worker-svaret.');
