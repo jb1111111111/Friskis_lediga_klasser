@@ -3,8 +3,6 @@ self.addEventListener("push", event => {
   try { data = event.data ? event.data.json() : {}; } catch {}
   event.waitUntil(self.registration.showNotification(data.title || "Friskis", {
     body: data.body || "Din autobokning har uppdaterats.",
-    icon: "/favicon.ico",
-    badge: "/favicon.ico",
     data: { url: data.url || "/" },
     tag: "friskis-autobooking"
   }));
