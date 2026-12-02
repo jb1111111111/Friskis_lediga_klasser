@@ -1,6 +1,7 @@
 name = "friskis-api"
 main = "index.js"
 compatibility_date = "2026-11-26"
+keep_vars = true
 
 # D1 database for autobookings and push subscriptions.
 [[d1_databases]]
