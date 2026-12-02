@@ -8,7 +8,7 @@ function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, X-App-Username, X-App-Password",
+    "Access-Control-Allow-Headers": "Content-Type, X-App-Session",
     "Vary": "Origin"
   };
 }
