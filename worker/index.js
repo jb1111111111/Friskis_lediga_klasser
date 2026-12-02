@@ -1,3 +1,4 @@
+// Cloudflare deployment trigger: Worker entry point for Friskis API.
 const ALLOWED_ORIGIN = "https://jb1111111111.github.io";
 const BUSINESS_UNITS = [6184, 6186, 6185, 6188, 6187];
 const CUSTOMER_ID = 1370766;
