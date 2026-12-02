@@ -521,17 +521,22 @@ function render(){
         const book=document.createElement('button');book.type='button';book.className='booking-action';
         const autoItem=autoBookings.find(x=>Number(x.activity_id)===activityId&&['pending','trying','failed'].includes(x.status));
         if(bookingNotOpen){
-          book.textContent=autoItem?(autoItem.status==='failed'?'Autobokning misslyckades':'Autobokning aktiv'):'Boka automatiskt';book.disabled=!appPassword||Boolean(autoItem);
+          book.textContent=autoItem?(autoItem.status==='failed'?'Autobokning misslyckades':'Autobokning aktiv'):'Boka automatiskt';
+          book.disabled=!appPassword||Boolean(autoItem);
           book.title=autoItem?'En autobokning är registrerad på Cloudflare':'Boka automatiskt när passet öppnar '+bookingOpensLabel(opensAt).toLowerCase();
+          if(!autoItem)book.addEventListener('click',()=>createAutoBooking(pass,activityId,book));
           if(autoItem&&['pending','trying'].includes(autoItem.status)){book.classList.add('cancel');book.addEventListener('click',async()=>{if(!confirm('Avbryta autobokningen?'))return;book.disabled=true;try{await bookingRequest('/autobookings/'+encodeURIComponent(autoItem.id),{method:'DELETE'});await loadAutoBookings();render()}catch(e){alert(e.message)}})}
-          if(autoItem?.status==='failed'){const ack=document.createElement('button');ack.type='button';ack.className='booking-action';ack.textContent='Bekräfta';ack.addEventListener('click',async()=>{try{await bookingRequest('/autobookings/'+encodeURIComponent(autoItem.id)+'/confirm',{method:'POST'});await loadAutoBookings();render()}catch(e){alert(e.message)}});actions.append(ack)}
-          else book.addEventListener('click',()=>createAutoBooking(pass,activityId,book));
         }else{
           book.textContent=waitlist?'Skriv upp på väntelistan':'Boka';book.disabled=!appPassword;
           book.title=!appPassword?'Aktivera bokning med ditt lösenord':(waitlist?'Ställ dig i kön till passet':'Boka det här passet');
           book.addEventListener('click',()=>bookClass(pass,activityId,book,waitlist));
         }
         actions.append(book,descriptionButton);
+        if(autoItem?.status==='failed'){
+          const failed=document.createElement('span');failed.className='pill full';failed.textContent='Autobokning misslyckades';actions.append(failed);
+          const ack=document.createElement('button');ack.type='button';ack.className='booking-action';ack.textContent='Bekräfta';
+          ack.addEventListener('click',async()=>{try{await bookingRequest('/autobookings/'+encodeURIComponent(autoItem.id)+'/confirm',{method:'POST'});await loadAutoBookings();render()}catch(e){alert(e.message)}});actions.append(ack);
+        }
       }
       row.append(actions);
     }else{
