@@ -59,6 +59,43 @@ async function readBrpResponse(response) {
   if (!text) return null;
   try { return JSON.parse(text); } catch { return { message: text.slice(0, 1000) }; }
 }
+function b64urlBytes(value) { const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((value.length + 3) % 4); const raw = atob(padded); return Uint8Array.from(raw, c => c.charCodeAt(0)); }
+function toB64url(bytes) { let binary = ""; for (const b of new Uint8Array(bytes)) binary += String.fromCharCode(b); return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, ""); }
+function bytes(...parts) { const arrays = parts.map(x => x instanceof Uint8Array ? x : new Uint8Array(x)); const out = new Uint8Array(arrays.reduce((n,x)=>n+x.length,0)); let offset=0; for (const arr of arrays) { out.set(arr,offset); offset+=arr.length; } return out; }
+async function hkdfBits(ikm, salt, info, length) { const key = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]); return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, key, length * 8)); }
+async function sendWebPush(subscription, payload, env) {
+  if (!env.VAPID_PRIVATE_KEY || !env.VAPID_PUBLIC_KEY) return;
+  const endpoint = new URL(subscription.endpoint); const now = Math.floor(Date.now()/1000);
+  const header = toB64url(new TextEncoder().encode(JSON.stringify({typ:"JWT",alg:"ES256"})));
+  const claims = toB64url(new TextEncoder().encode(JSON.stringify({aud:endpoint.origin,exp:now+12*60*60,sub:env.VAPID_SUBJECT||"https://jb1111111111.github.io/"})));
+  const unsigned = header+"."+claims;
+  const privateKey = await crypto.subtle.importKey("pkcs8", b64urlBytes(env.VAPID_PRIVATE_KEY), {name:"ECDSA",namedCurve:"P-256"}, false, ["sign"]);
+  const signature = await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"}, privateKey, new TextEncoder().encode(unsigned));
+  const jwt = unsigned+"."+toB64url(signature);
+  const clientPublic = b64urlBytes(subscription.keys.p256dh); const authSecret = b64urlBytes(subscription.keys.auth);
+  const clientKey = await crypto.subtle.importKey("raw", clientPublic, {name:"ECDH",namedCurve:"P-256"}, false, []);
+  const serverPair = await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"}, true, ["deriveBits"]);
+  const serverPublic = new Uint8Array(await crypto.subtle.exportKey("raw", serverPair.publicKey));
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({name:"ECDH",public:clientKey},serverPair.privateKey,256));
+  const ikm = await hkdfBits(shared, authSecret, bytes(new TextEncoder().encode("WebPush: info\0"),clientPublic,serverPublic), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdfBits(ikm,salt,new TextEncoder().encode("Content-Encoding: aes128gcm\0"),16);
+  const nonce = await hkdfBits(ikm,salt,new TextEncoder().encode("Content-Encoding: nonce\0"),12);
+  const aesKey = await crypto.subtle.importKey("raw",cek,{name:"AES-GCM"},false,["encrypt"]);
+  const plain = bytes(new TextEncoder().encode(JSON.stringify(payload)),new Uint8Array([2]));
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce,tagLength:128},aesKey,plain));
+  const rs = new Uint8Array([0,0,16,0]); const headerBytes = bytes(salt,rs,new Uint8Array([serverPublic.length]),serverPublic,cipher);
+  const response = await fetch(subscription.endpoint,{method:"POST",headers:{"Authorization":"vapid t="+jwt+", k="+env.VAPID_PUBLIC_KEY,"Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream","TTL":"86400"},body:headerBytes});
+  if (response.status === 404 || response.status === 410) return false;
+  if (!response.ok) throw new Error("Push service returned "+response.status); return true;
+}
+async function sendAutobookingPush(env, item, status, detail) {
+  if (!env.DB || !env.VAPID_PRIVATE_KEY || !env.VAPID_PUBLIC_KEY) return;
+  const result = await env.DB.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions").all();
+  const messages = {booked:"Din plats är bokad.",waitlisted:"Du har fått en reservplats.",failed:"Autobokningen misslyckades."};
+  const payload = {title: status === "failed" ? "Friskis – autobokning misslyckades" : "Friskis – autobokning", body:(item.name||"Passet")+": "+(messages[status]||status)+(detail?" "+detail:""),url:"/"};
+  for (const row of (result.results||[])) { try { const ok=await sendWebPush({endpoint:row.endpoint,keys:{p256dh:row.p256dh,auth:row.auth}},payload,env); if(ok===false) await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(row.endpoint).run(); } catch {} }
+}
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
