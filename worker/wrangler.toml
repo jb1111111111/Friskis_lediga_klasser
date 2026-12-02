@@ -17,3 +17,6 @@ class_name = "AutoBookingObject"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["AutoBookingObject"]
+
+[triggers]
+crons = ["*/15 * * * *"]
