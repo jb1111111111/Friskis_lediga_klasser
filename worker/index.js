@@ -25,8 +25,11 @@ function validSecret(supplied, expected) {
   for (let i = 0; i < supplied.length; i++) diff |= supplied.charCodeAt(i) ^ expected.charCodeAt(i);
   return diff === 0;
 }
+function toBase64UrlBytes(value) {
+  return btoa(String.fromCharCode(...value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
 function toBase64UrlText(value) {
-  return btoa(String.fromCharCode(...new TextEncoder().encode(value))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  return toBase64UrlBytes(new TextEncoder().encode(value));
 }
 async function sessionSigningKey(env) {
   return crypto.subtle.importKey("raw", new TextEncoder().encode(env.APP_PASSWORD), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
@@ -34,7 +37,7 @@ async function sessionSigningKey(env) {
 async function createAppSession(username, env) {
   const payload = toBase64UrlText(JSON.stringify({ sub: username, exp: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60 }));
   const signature = new Uint8Array(await crypto.subtle.sign("HMAC", await sessionSigningKey(env), new TextEncoder().encode(payload)));
-  return payload + "." + toBase64UrlText(String.fromCharCode(...signature));
+  return payload + "." + toBase64UrlBytes(signature);
 }
 async function appAuthorized(request, env) {
   const token = request.headers.get("X-App-Session") || "";
