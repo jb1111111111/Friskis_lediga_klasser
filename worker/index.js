@@ -115,6 +115,21 @@ export default {
 
     if (!env.BRP_USERNAME || !env.BRP_PASSWORD) return jsonResponse({ error: "BRP credentials are not configured" }, 500);
     try {
+      if (request.method === "GET" && url.pathname === "/push-key") return jsonResponse({ publicKey: env.VAPID_PUBLIC_KEY || null });
+      if (request.method === "POST" && url.pathname === "/push-subscriptions") {
+        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        let sub; try { sub = await request.json(); } catch { return jsonResponse({ error: "Invalid JSON body" }, 400); }
+        if (typeof sub?.endpoint !== "string" || !sub.endpoint.startsWith("https://") || !sub.keys?.p256dh || !sub.keys?.auth) return jsonResponse({ error: "Ogiltig push-prenumeration" }, 400);
+        await env.DB.prepare("INSERT OR REPLACE INTO push_subscriptions (endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?)").bind(sub.endpoint, sub.keys.p256dh, sub.keys.auth, new Date().toISOString()).run();
+        return jsonResponse({ success: true });
+      }
+      if (request.method === "DELETE" && url.pathname === "/push-subscriptions") {
+        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        let body; try { body = await request.json(); } catch { return jsonResponse({ error: "Invalid JSON body" }, 400); }
+        if (typeof body?.endpoint !== "string") return jsonResponse({ error: "Endpoint saknas" }, 400);
+        await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(body.endpoint).run();
+        return jsonResponse({ success: true });
+      }
       if (url.pathname === "/autobookings" && request.method === "GET") {
         if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
         const result = await env.DB.prepare("SELECT * FROM autobookings WHERE status <> 'confirmed' AND status <> 'cancelled' ORDER BY start_at").all();
