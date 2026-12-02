@@ -204,7 +204,7 @@ export default {
         const activityId = Number(body?.activityId);
         if (!Number.isSafeInteger(activityId) || activityId <= 0) return jsonResponse({ error: "Ogiltigt pass-ID" }, 400);
         const token = await brpLogin(env);
-        const now = new Date(); const end = new Date(now.getTime() + 21 * 86400000);
+        const now = new Date(); const end = new Date(now.getTime() + 30 * 86400000);
         const classResult = await fetchGroupActivities(token, now, end);
         if (!classResult.ok) return jsonResponse({ error: "Kunde inte kontrollera passet hos BRP", status: classResult.status, details: classResult.data }, 502);
         const classes = classResult.activities;
@@ -239,7 +239,7 @@ export default {
         if (!(await appAuthorized(request, env))) return jsonResponse({ error: "Inloggning krävs" }, 401);
         const token = await brpLogin(env);
         const now = new Date();
-        const end = new Date(now.getTime() + 21 * 24 * 60 * 60 * 1000);
+        const end = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
         const classResult = await fetchGroupActivities(token, now, end);
         if (!classResult.ok) return jsonResponse({ error: "Could not fetch classes from BRP", status: classResult.status, details: classResult.data }, 502);
         const activities = classResult.activities;
@@ -341,7 +341,7 @@ export class AutoBookingObject {
       if (already) { const isQueue = Boolean(already.waitingListBooking?.id); const bid = already.waitingListBooking?.id || already.groupActivityBooking?.id; await db.prepare("UPDATE autobookings SET status = ?, booking_id = ?, booking_type = ?, last_error = NULL, updated_at = ? WHERE id = ?").bind(isQueue ? "waitlisted" : "booked", String(bid), isQueue ? "waitingListBooking" : "groupActivityBooking", new Date().toISOString(), id).run(); await sendAutobookingPush(this.env, item, isQueue ? "waitlisted" : "booked"); return; }
       const regularBookings = bookings.filter(b => b.groupActivityBooking?.id);
       const queueCount = bookings.filter(b => b.waitingListBooking?.id).length;
-      const currentResult = await fetchGroupActivities(token, new Date(), new Date(Date.now()+21*86400000));
+      const currentResult = await fetchGroupActivities(token, new Date(), new Date(Date.now()+30*86400000));
       if (!currentResult.ok) throw new Error("Kunde inte kontrollera passet hos BRP (" + currentResult.status + ")");
       const currentList = currentResult.activities;
       const currentPass = currentList.find(p => Number(p.id || p.groupActivity?.id) === Number(item.activity_id));
