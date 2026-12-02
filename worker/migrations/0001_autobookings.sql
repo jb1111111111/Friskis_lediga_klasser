@@ -17,3 +17,10 @@ CREATE TABLE IF NOT EXISTS autobookings (
 );
 CREATE INDEX IF NOT EXISTS idx_autobookings_status_open ON autobookings(status, open_at);
 CREATE INDEX IF NOT EXISTS idx_autobookings_activity ON autobookings(activity_id, status);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint TEXT PRIMARY KEY,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
