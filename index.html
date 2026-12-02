@@ -93,7 +93,7 @@ select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;b
   <div class="logout-area"><button id="logoutBooking" type="button" class="booking-action cancel">Logga ut</button></div>
   </div>
 </section>
-<p class="note">Dina filter och favoriter sparas automatiskt i den här webbläsaren. Datumvalet börjar alltid på dagens datum. Listan omfattar 21 dagar framåt. Inloggningen sparas på den här enheten i upp till 30 dagar. Lösenordet sparas inte. Mina bokningar hämtas direkt från Friskis och inkluderar även bokningar som gjorts på andra enheter.</p>
+<p class="note">Dina filter och favoriter sparas automatiskt i den här webbläsaren. Datumvalet börjar alltid på dagens datum. Listan omfattar en månad framåt. Inloggningen sparas på den här enheten i upp till 30 dagar. Lösenordet sparas inte. Mina bokningar hämtas direkt från Friskis och inkluderar även bokningar som gjorts på andra enheter.</p>
 <script>
 const API='https://friskis-api.benny-larsson-23a.workers.dev';
 const BUSINESS_UNITS=[6184,6186,6185,6188,6187];
@@ -480,7 +480,7 @@ function render(){
       }
       grid.append(col);
     }
-    resultsEl.append(grid);setStatus(filtered.length+' pass visas · Alla dagar (21 dagar framåt) · Scrolla för fler dagar');return;
+    resultsEl.append(grid);setStatus(filtered.length+' pass visas · Alla dagar (en månad framåt) · Scrolla för fler dagar');return;
   }
   for(const pass of filtered){
     const row=document.createElement('article');row.className='class';
@@ -563,7 +563,7 @@ function render(){
     resultsEl.append(row);
   }
   setStatus(selectedDay===null
-    ? filtered.length+' pass visas · Alla dagar (21 dagar framåt)'
+    ? filtered.length+' pass visas · Alla dagar (en månad framåt)'
     : filtered.length+' pass visas · '+new Intl.DateTimeFormat('sv-SE',{dateStyle:'full'}).format(chosenDate));
 }
 function setView(mode){
