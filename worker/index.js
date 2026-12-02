@@ -282,7 +282,7 @@ export class AutoBookingObject {
       if (!bookingsResponse.ok) throw new Error("Kunde inte kontrollera befintliga bokningar hos BRP (" + bookingsResponse.status + ")");
       const bookings = Array.isArray(bookingsData) ? bookingsData : bookingsData?.items || bookingsData?.data || bookingsData?.results || [];
       const already = bookings.find(b => Number(b.groupActivity?.id) === Number(item.activity_id) && (b.groupActivityBooking?.id || b.waitingListBooking?.id));
-      if (already) { const isQueue = Boolean(already.waitingListBooking?.id); const bid = already.waitingListBooking?.id || already.groupActivityBooking?.id; await db.prepare("UPDATE autobookings SET status = ?, booking_id = ?, booking_type = ?, last_error = NULL, updated_at = ? WHERE id = ?").bind(isQueue ? "waitlisted" : "booked", String(bid), isQueue ? "waitingListBooking" : "groupActivityBooking", new Date().toISOString(), id).run(); return; }
+      if (already) { const isQueue = Boolean(already.waitingListBooking?.id); const bid = already.waitingListBooking?.id || already.groupActivityBooking?.id; await db.prepare("UPDATE autobookings SET status = ?, booking_id = ?, booking_type = ?, last_error = NULL, updated_at = ? WHERE id = ?").bind(isQueue ? "waitlisted" : "booked", String(bid), isQueue ? "waitingListBooking" : "groupActivityBooking", new Date().toISOString(), id).run(); await sendAutobookingPush(this.env, item, isQueue ? "waitlisted" : "booked"); return; }
       const regularThisWeek = bookings.filter(b => b.groupActivityBooking?.id && b.duration?.start && new Date(b.duration.start) >= weekStart && new Date(b.duration.start) < weekEnd);
       if (regularThisWeek.length >= 5) throw new Error("Maxgränsen på fem bokade pass per vecka är nådd.");
       const overlap = bookings.find(b => b.groupActivityBooking?.id && b.duration?.start && b.duration?.end && new Date(b.duration.start) < new Date(item.end_at) && new Date(b.duration.end) > new Date(item.start_at));
@@ -300,14 +300,14 @@ export class AutoBookingObject {
       const bookData = await readBrpResponse(bookResponse);
       if (bookResponse.ok) {
         const waiting = Boolean(bookData?.waitingListBooking || bookData?.booking?.waitingListBooking); const booking = bookData?.groupActivityBooking || bookData?.booking?.groupActivityBooking || bookData?.waitingListBooking || bookData?.booking?.waitingListBooking;
-        const bookingId = booking?.id || null; await db.prepare("UPDATE autobookings SET status = ?, booking_id = ?, booking_type = ?, last_error = NULL, updated_at = ? WHERE id = ?").bind(waiting ? "waitlisted" : "booked", bookingId ? String(bookingId) : null, waiting ? "waitingListBooking" : "groupActivityBooking", new Date().toISOString(), id).run(); return;
+        const bookingId = booking?.id || null; await db.prepare("UPDATE autobookings SET status = ?, booking_id = ?, booking_type = ?, last_error = NULL, updated_at = ? WHERE id = ?").bind(waiting ? "waitlisted" : "booked", bookingId ? String(bookingId) : null, waiting ? "waitingListBooking" : "groupActivityBooking", new Date().toISOString(), id).run(); await sendAutobookingPush(this.env, item, waiting ? "waitlisted" : "booked"); return;
       }
       throw new Error((bookData?.error || bookData?.message || "BRP avvisade bokningsförsöket") + " (HTTP " + bookResponse.status + ")");
     } catch (error) {
       const message = String(error?.message || error).slice(0, 500);
-      if (attempt >= schedule.length) { await db.prepare("UPDATE autobookings SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?").bind(message, new Date().toISOString(), id).run(); return; }
+      if (attempt >= schedule.length) { await db.prepare("UPDATE autobookings SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?").bind(message, new Date().toISOString(), id).run(); await sendAutobookingPush(this.env, item, "failed", message); return; }
       await db.prepare("UPDATE autobookings SET status = 'pending', last_error = ?, updated_at = ? WHERE id = ?").bind(message, new Date().toISOString(), id).run();
-      if (/^(Maxgränsen|Du har redan|Passet är inställt|Bokningsgränsen)/i.test(message)) { await db.prepare("UPDATE autobookings SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?").bind(message, new Date().toISOString(), id).run(); return; }
+      if (/^(Maxgränsen|Du har redan|Passet är inställt|Bokningsgränsen)/i.test(message)) { await db.prepare("UPDATE autobookings SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?").bind(message, new Date().toISOString(), id).run(); await sendAutobookingPush(this.env, item, "failed", message); return; }
       await this.state.storage.setAlarm(Date.now() + (attempt <= 3 ? 5 : 20) * 1000);
     }
   }
