@@ -69,7 +69,8 @@ async function sendWebPush(subscription, payload, env) {
   const header = toB64url(new TextEncoder().encode(JSON.stringify({typ:"JWT",alg:"ES256"})));
   const claims = toB64url(new TextEncoder().encode(JSON.stringify({aud:endpoint.origin,exp:now+12*60*60,sub:env.VAPID_SUBJECT||"https://jb1111111111.github.io/"})));
   const unsigned = header+"."+claims;
-  const privateKey = await crypto.subtle.importKey("pkcs8", b64urlBytes(env.VAPID_PRIVATE_KEY), {name:"ECDSA",namedCurve:"P-256"}, false, ["sign"]);
+  const vapidPublic = b64urlBytes(env.VAPID_PUBLIC_KEY); const vapidPrivateJwk = { kty:"EC", crv:"P-256", x:toB64url(vapidPublic.slice(1,33)), y:toB64url(vapidPublic.slice(33,65)), d:env.VAPID_PRIVATE_KEY, ext:true, key_ops:["sign"] };
+  const privateKey = await crypto.subtle.importKey("jwk", vapidPrivateJwk, {name:"ECDSA",namedCurve:"P-256"}, false, ["sign"]);
   const signature = await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"}, privateKey, new TextEncoder().encode(unsigned));
   const jwt = unsigned+"."+toB64url(signature);
   const clientPublic = b64urlBytes(subscription.keys.p256dh); const authSecret = b64urlBytes(subscription.keys.auth);
