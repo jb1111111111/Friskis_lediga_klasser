@@ -93,7 +93,7 @@ async function sendAutobookingPush(env, item, status, detail) {
   if (!env.DB || !env.VAPID_PRIVATE_KEY || !env.VAPID_PUBLIC_KEY) return;
   const result = await env.DB.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions").all();
   const messages = {booked:"Din plats är bokad.",waitlisted:"Du har fått en reservplats.",failed:"Autobokningen misslyckades."};
-  const payload = {title: status === "failed" ? "Friskis – autobokning misslyckades" : "Friskis – autobokning", body:(item.name||"Passet")+": "+(messages[status]||status)+(detail?" "+detail:""),url:"/"};
+  const payload = {title: status === "failed" ? "Friskis – autobokning misslyckades" : "Friskis – autobokning", body:(item.name||"Passet")+": "+(messages[status]||status)+(detail?" "+detail:""),url:"/Friskis_lediga_klasser/"};
   for (const row of (result.results||[])) { try { const ok=await sendWebPush({endpoint:row.endpoint,keys:{p256dh:row.p256dh,auth:row.auth}},payload,env); if(ok===false) await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(row.endpoint).run(); } catch {} }
 }
 export default {
