@@ -173,7 +173,7 @@ export default {
       }
       if (url.pathname === "/autobookings" && request.method === "GET") {
         if (!(await appAuthorized(request, env))) return jsonResponse({ error: "Inloggning krävs" }, 401);
-        const result = await env.DB.prepare("SELECT * FROM autobookings WHERE status <> 'confirmed' AND status <> 'cancelled' ORDER BY start_at").all();
+        const result = await env.DB.prepare("SELECT * FROM autobookings WHERE status IN ('pending','trying','failed') ORDER BY start_at").all();
         return jsonResponse({ autobookings: result.results || [] });
       }
       if (url.pathname === "/autobookings" && request.method === "POST") {
