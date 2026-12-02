@@ -279,6 +279,8 @@ export class AutoBookingObject {
   constructor(state, env) { this.state = state; this.env = env; }
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/acquire") { const lockedAt = await this.state.storage.get("lockedAt"); if (lockedAt && Date.now() - lockedAt < 60000) return new Response("locked", { status: 409 }); await this.state.storage.put("lockedAt", Date.now()); return new Response("acquired"); }
+    if (url.pathname === "/release") { await this.state.storage.delete("lockedAt"); return new Response("released"); }
     if (url.pathname === "/schedule" && request.method === "POST") { const body = await request.json(); await this.state.storage.put("autobookingId", body.id); await this.state.storage.setAlarm(Math.max(Date.now(), Number(body.runAt))); return new Response("scheduled"); }
     if (url.pathname === "/cancel") { await this.state.storage.deleteAlarm(); return new Response("cancelled"); }
     return new Response("not found", { status: 404 });
@@ -328,5 +330,18 @@ export class AutoBookingObject {
       if (/^(Maxgränsen|Du har redan|Passet är inställt|Bokningsgränsen)/i.test(message)) { await db.prepare("UPDATE autobookings SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?").bind(message, new Date().toISOString(), id).run(); await sendAutobookingPush(this.env, item, "failed", message); return; }
       await this.state.storage.setAlarm(Date.now() + (attempt <= 3 ? 5 : 20) * 1000);
     }
+    } finally {
+      await lockStub.fetch("https://booking-lock.internal/release", { method: "POST" });
+    }
+  }
+}
+
+export class BookingLockObject {
+  constructor(state, env) { this.state = state; this.env = env; }
+  async fetch(request) {
+    const path = new URL(request.url).pathname;
+    if (path === "/acquire") { const lockedAt = await this.state.storage.get("lockedAt"); if (lockedAt && Date.now() - lockedAt < 60000) return new Response("locked", { status: 409 }); await this.state.storage.put("lockedAt", Date.now()); return new Response("acquired"); }
+    if (path === "/release") { await this.state.storage.delete("lockedAt"); return new Response("released"); }
+    return new Response("not found", { status: 404 });
   }
 }
