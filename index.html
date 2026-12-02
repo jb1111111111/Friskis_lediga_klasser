@@ -356,6 +356,17 @@ function toggleFavorite(pass){
   savePreferences();render();
 }
 function base64UrlToBytes(base64String){const padding='='.repeat((4-base64String.length%4)%4);const base64=(base64String+padding).replace(/-/g,'+').replace(/_/g,'/');const raw=atob(base64);return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)))}
+async function restorePushStatus(){
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return;
+  try{
+    const registration=await navigator.serviceWorker.register('./service-worker.js');
+    const subscription=await registration.pushManager.getSubscription();
+    if(subscription){pushStateEl.textContent='Pushnotiser är aktiverade på den här enheten.';enablePushEl.textContent='Pushnotiser aktiverade';}
+    else if(Notification.permission==='denied'){pushStateEl.textContent='Notiser är blockerade i enhetens inställningar.';}
+    else{pushStateEl.textContent='Få besked när autobokningen är klar.';enablePushEl.textContent='Aktivera pushnotiser';}
+  }catch(error){pushStateEl.textContent='Kunde inte kontrollera pushinställningen.';}
+}
+restorePushStatus();
 enablePushEl.addEventListener('click',async()=>{
   if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){pushStateEl.textContent='Den här webbläsaren stöder inte webbnotiser.';return}
   enablePushEl.disabled=true;pushStateEl.textContent='Aktiverar pushnotiser …';
