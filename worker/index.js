@@ -299,17 +299,13 @@ export class AutoBookingObject {
     await db.prepare("UPDATE autobookings SET status = 'trying', attempts = ?, updated_at = ? WHERE id = ?").bind(attempt, new Date().toISOString(), id).run();
     try {
       const token = await brpLogin(this.env);
-      const passDate = new Date(item.start_at); const weekStart = new Date(passDate); weekStart.setHours(0,0,0,0); weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7)); const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 7);
-      const bookingsUrl = `${API_BASE}/customers/${CUSTOMER_ID}/bookings/groupactivities?startTimePoint=${encodeURIComponent(weekStart.toISOString())}`;
+      const bookingsUrl = `${API_BASE}/customers/${CUSTOMER_ID}/bookings/groupactivities?startTimePoint=${encodeURIComponent(new Date().toISOString())}`;
       const bookingsResponse = await fetch(bookingsUrl, { headers: brpHeaders(token) }); const bookingsData = await readBrpResponse(bookingsResponse);
       if (!bookingsResponse.ok) throw new Error("Kunde inte kontrollera befintliga bokningar hos BRP (" + bookingsResponse.status + ")");
       const bookings = Array.isArray(bookingsData) ? bookingsData : bookingsData?.items || bookingsData?.data || bookingsData?.results || [];
       const already = bookings.find(b => Number(b.groupActivity?.id) === Number(item.activity_id) && (b.groupActivityBooking?.id || b.waitingListBooking?.id));
       if (already) { const isQueue = Boolean(already.waitingListBooking?.id); const bid = already.waitingListBooking?.id || already.groupActivityBooking?.id; await db.prepare("UPDATE autobookings SET status = ?, booking_id = ?, booking_type = ?, last_error = NULL, updated_at = ? WHERE id = ?").bind(isQueue ? "waitlisted" : "booked", String(bid), isQueue ? "waitingListBooking" : "groupActivityBooking", new Date().toISOString(), id).run(); await sendAutobookingPush(this.env, item, isQueue ? "waitlisted" : "booked"); return; }
-      const regularThisWeek = bookings.filter(b => b.groupActivityBooking?.id && b.duration?.start && new Date(b.duration.start) >= weekStart && new Date(b.duration.start) < weekEnd);
-      if (regularThisWeek.length >= 5) throw new Error("Maxgränsen på fem bokade pass per vecka är nådd.");
-      const overlap = bookings.find(b => b.groupActivityBooking?.id && b.duration?.start && b.duration?.end && new Date(b.duration.start) < new Date(item.end_at) && new Date(b.duration.end) > new Date(item.start_at));
-      if (overlap) throw new Error("Du har redan ett annat bokat pass som överlappar i tid.");
+      const regularBookings = bookings.filter(b => b.groupActivityBooking?.id);
       const queueCount = bookings.filter(b => b.waitingListBooking?.id).length;
       const currentParams = new URLSearchParams(); for (const bu of BUSINESS_UNITS) currentParams.append("businessUnit", String(bu)); currentParams.set("customer", String(CUSTOMER_ID)); currentParams.set("groupActivitiesFor", "web"); currentParams.set("period.start", new Date().toISOString()); currentParams.set("period.end", new Date(Date.now()+14*86400000).toISOString()); currentParams.set("webCategory", "22");
       const currentResponse = await fetch(`${API_BASE}/apps/59/groupactivities?${currentParams.toString()}`, { headers: brpHeaders(token) }); const currentData = await readBrpResponse(currentResponse);
@@ -319,6 +315,8 @@ export class AutoBookingObject {
       if (!currentPass || currentPass.cancelled) throw new Error("Passet är inställt eller finns inte längre hos BRP.");
       const seats = Number(currentPass.slots?.leftToBook || 0); const allowWaitingList = seats <= 0;
       if (allowWaitingList && queueCount >= 5) throw new Error("Du har redan fem aktiva reservplatser.");
+      if (!allowWaitingList && regularBookings.length >= 5) throw new Error("Maxgränsen på fem aktiva bokningar är nådd.");
+      if (!allowWaitingList) { const overlap = bookings.find(b => b.groupActivityBooking?.id && b.duration?.start && b.duration?.end && new Date(b.duration.start) < new Date(item.end_at) && new Date(b.duration.end) > new Date(item.start_at)); if (overlap) throw new Error("Du har redan ett annat bokat pass som överlappar i tid."); }
       const bookResponse = await fetch(`${API_BASE}/customers/${CUSTOMER_ID}/bookings/groupactivities`, { method: "POST", headers: brpHeaders(token), body: JSON.stringify({ groupActivity: Number(item.activity_id), allowWaitingList }) });
       const bookData = await readBrpResponse(bookResponse);
       if (bookResponse.ok) {
