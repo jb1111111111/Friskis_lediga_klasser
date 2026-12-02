@@ -14,9 +14,13 @@ migrations_dir = "migrations"
 name = "AUTOBOOKING"
 class_name = "AutoBookingObject"
 
+[[durable_objects.bindings]]
+name = "BOOKING_LOCK"
+class_name = "BookingLockObject"
+
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["AutoBookingObject"]
+new_sqlite_classes = ["AutoBookingObject", "BookingLockObject"]
 
 [triggers]
 crons = ["*/15 * * * *"]
