@@ -255,7 +255,8 @@ export class AutoBookingObject {
       const message = String(error?.message || error).slice(0, 500);
       if (attempt >= schedule.length) { await db.prepare("UPDATE autobookings SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?").bind(message, new Date().toISOString(), id).run(); return; }
       await db.prepare("UPDATE autobookings SET status = 'pending', last_error = ?, updated_at = ? WHERE id = ?").bind(message, new Date().toISOString(), id).run();
-      await this.state.storage.setAlarm(Math.max(Date.now() + 1000, openAt + schedule[attempt] * 1000));
+      if (/^(Maxgränsen|Du har redan|Passet är inställt|Bokningsgränsen)/i.test(message)) { await db.prepare("UPDATE autobookings SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?").bind(message, new Date().toISOString(), id).run(); return; }
+      await this.state.storage.setAlarm(Date.now() + (attempt <= 3 ? 5 : 20) * 1000);
     }
   }
 }
