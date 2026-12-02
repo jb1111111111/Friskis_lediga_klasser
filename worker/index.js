@@ -182,7 +182,7 @@ export default {
         const activityId = Number(body?.activityId);
         if (!Number.isSafeInteger(activityId) || activityId <= 0) return jsonResponse({ error: "Ogiltigt pass-ID" }, 400);
         const token = await brpLogin(env);
-        const now = new Date(); const end = new Date(now.getTime() + 14 * 86400000);
+        const now = new Date(); const end = new Date(now.getTime() + 21 * 86400000);
         const params = new URLSearchParams(); for (const id of BUSINESS_UNITS) params.append("businessUnit", String(id));
         params.set("customer", String(CUSTOMER_ID)); params.set("groupActivitiesFor", "web"); params.set("period.start", now.toISOString()); params.set("period.end", end.toISOString()); params.set("webCategory", "22");
         const classResponse = await fetch(`${API_BASE}/apps/59/groupactivities?${params.toString()}`, { headers: brpHeaders(token) });
@@ -220,7 +220,7 @@ export default {
         if (!(await appAuthorized(request, env))) return jsonResponse({ error: "Inloggning krävs" }, 401);
         const token = await brpLogin(env);
         const now = new Date();
-        const end = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+        const end = new Date(now.getTime() + 21 * 24 * 60 * 60 * 1000);
         const params = new URLSearchParams();
         for (const id of BUSINESS_UNITS) params.append("businessUnit", String(id));
         params.set("customer", String(CUSTOMER_ID));
@@ -330,7 +330,7 @@ export class AutoBookingObject {
       if (already) { const isQueue = Boolean(already.waitingListBooking?.id); const bid = already.waitingListBooking?.id || already.groupActivityBooking?.id; await db.prepare("UPDATE autobookings SET status = ?, booking_id = ?, booking_type = ?, last_error = NULL, updated_at = ? WHERE id = ?").bind(isQueue ? "waitlisted" : "booked", String(bid), isQueue ? "waitingListBooking" : "groupActivityBooking", new Date().toISOString(), id).run(); await sendAutobookingPush(this.env, item, isQueue ? "waitlisted" : "booked"); return; }
       const regularBookings = bookings.filter(b => b.groupActivityBooking?.id);
       const queueCount = bookings.filter(b => b.waitingListBooking?.id).length;
-      const currentParams = new URLSearchParams(); for (const bu of BUSINESS_UNITS) currentParams.append("businessUnit", String(bu)); currentParams.set("customer", String(CUSTOMER_ID)); currentParams.set("groupActivitiesFor", "web"); currentParams.set("period.start", new Date().toISOString()); currentParams.set("period.end", new Date(Date.now()+14*86400000).toISOString()); currentParams.set("webCategory", "22");
+      const currentParams = new URLSearchParams(); for (const bu of BUSINESS_UNITS) currentParams.append("businessUnit", String(bu)); currentParams.set("customer", String(CUSTOMER_ID)); currentParams.set("groupActivitiesFor", "web"); currentParams.set("period.start", new Date().toISOString()); currentParams.set("period.end", new Date(Date.now()+21*86400000).toISOString()); currentParams.set("webCategory", "22");
       const currentResponse = await fetch(`${API_BASE}/apps/59/groupactivities?${currentParams.toString()}`, { headers: brpHeaders(token) }); const currentData = await readBrpResponse(currentResponse);
       if (!currentResponse.ok) throw new Error("Kunde inte kontrollera passet hos BRP (" + currentResponse.status + ")");
       const currentList = Array.isArray(currentData) ? currentData : currentData?.groupActivities || currentData?.items || currentData?.data || currentData?.results || [];
