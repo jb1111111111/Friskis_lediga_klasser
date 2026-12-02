@@ -224,13 +224,13 @@ export class AutoBookingObject {
     await db.prepare("UPDATE autobookings SET status = 'trying', attempts = ?, updated_at = ? WHERE id = ?").bind(attempt, new Date().toISOString(), id).run();
     try {
       const token = await brpLogin(this.env);
-      const bookingsUrl = `${API_BASE}/customers/${CUSTOMER_ID}/bookings/groupactivities?startTimePoint=${encodeURIComponent(new Date(0).toISOString())}`;
+      const passDate = new Date(item.start_at); const weekStart = new Date(passDate); weekStart.setHours(0,0,0,0); weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7)); const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 7);
+      const bookingsUrl = `${API_BASE}/customers/${CUSTOMER_ID}/bookings/groupactivities?startTimePoint=${encodeURIComponent(weekStart.toISOString())}`;
       const bookingsResponse = await fetch(bookingsUrl, { headers: brpHeaders(token) }); const bookingsData = await readBrpResponse(bookingsResponse);
       if (!bookingsResponse.ok) throw new Error("Kunde inte kontrollera befintliga bokningar hos BRP (" + bookingsResponse.status + ")");
       const bookings = Array.isArray(bookingsData) ? bookingsData : bookingsData?.items || bookingsData?.data || bookingsData?.results || [];
       const already = bookings.find(b => Number(b.groupActivity?.id) === Number(item.activity_id) && (b.groupActivityBooking?.id || b.waitingListBooking?.id));
       if (already) { const isQueue = Boolean(already.waitingListBooking?.id); const bid = already.waitingListBooking?.id || already.groupActivityBooking?.id; await db.prepare("UPDATE autobookings SET status = ?, booking_id = ?, booking_type = ?, last_error = NULL, updated_at = ? WHERE id = ?").bind(isQueue ? "waitlisted" : "booked", String(bid), isQueue ? "waitingListBooking" : "groupActivityBooking", new Date().toISOString(), id).run(); return; }
-      const passDate = new Date(item.start_at); const weekStart = new Date(passDate); weekStart.setHours(0,0,0,0); weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7)); const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 7);
       const regularThisWeek = bookings.filter(b => b.groupActivityBooking?.id && b.duration?.start && new Date(b.duration.start) >= weekStart && new Date(b.duration.start) < weekEnd);
       if (regularThisWeek.length >= 5) throw new Error("Maxgränsen på fem bokade pass per vecka är nådd.");
       const overlap = bookings.find(b => b.groupActivityBooking?.id && b.duration?.start && b.duration?.end && new Date(b.duration.start) < new Date(item.end_at) && new Date(b.duration.end) > new Date(item.start_at));
