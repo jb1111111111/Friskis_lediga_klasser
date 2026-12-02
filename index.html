@@ -68,6 +68,7 @@ select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;b
     <span id="authState" class="auth-state">Logga in med användarnamn och lösenord för att se klasserna.</span>
   </div>
   <div id="appContent" hidden>
+  <div class="authbar"><button id="enablePush" type="button" class="booking-action">Aktivera pushnotiser</button><span id="pushState" class="auth-state">Få besked när autobokningen är klar.</span></div>
   <div id="myAutoBookingsSection" hidden><h2 class="bookings-title">Mina autobokningar</h2><div id="myAutoBookingsResults"></div></div>
   <div id="myBookingsSection" hidden>
     <h2 class="bookings-title">Mina bokningar</h2>
@@ -147,6 +148,7 @@ const STORAGE_KEY='friskisClassPreferencesV1';
 const statusEl=document.querySelector('#status'),resultsEl=document.querySelector('#results'),button=document.querySelector('#refresh');
 const myBookingsSection=document.querySelector('#myBookingsSection'),myBookingsResults=document.querySelector('#myBookingsResults');
 const myAutoBookingsSection=document.querySelector('#myAutoBookingsSection'),myAutoBookingsResults=document.querySelector('#myAutoBookingsResults');
+const enablePushEl=document.querySelector('#enablePush'),pushStateEl=document.querySelector('#pushState');
 let autoBookings=[];
 const availabilityEl=document.querySelector('#availability'),passFilterEl=document.querySelector('#passFilter'),daysEl=document.querySelector('#days'),facilitiesEl=document.querySelector('#facilities');
 const timeFilterEnabledEl=document.querySelector('#timeFilterEnabled'),weeklyTimeWindowsEl=document.querySelector('#weeklyTimeWindows');
@@ -351,6 +353,22 @@ function toggleFavorite(pass){
   preferences.favorites=preferences.favorites.includes(key)?preferences.favorites.filter(x=>x!==key):[...preferences.favorites,key];
   savePreferences();render();
 }
+function base64UrlToBytes(base64String){const padding='='.repeat((4-base64String.length%4)%4);const base64=(base64String+padding).replace(/-/g,'+').replace(/_/g,'/');const raw=atob(base64);return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)))}
+enablePushEl.addEventListener('click',async()=>{
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){pushStateEl.textContent='Den här webbläsaren stöder inte webbnotiser.';return}
+  enablePushEl.disabled=true;pushStateEl.textContent='Aktiverar pushnotiser …';
+  try{
+    const keyResponse=await fetch(API+'/push-key',{cache:'no-store'});const keyData=await keyResponse.json();
+    if(!keyResponse.ok||!keyData.publicKey)throw new Error('Pushnyckel saknas i Cloudflare.');
+    const permission=await Notification.requestPermission();if(permission!=='granted')throw new Error('Notiser tillåts inte i webbläsaren.');
+    const registration=await navigator.serviceWorker.register('./service-worker.js');
+    let subscription=await registration.pushManager.getSubscription();
+    if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:base64UrlToBytes(keyData.publicKey)});
+    await bookingRequest('/push-subscriptions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(subscription)});
+    pushStateEl.textContent='Pushnotiser är aktiverade på den här enheten.';
+  }catch(error){pushStateEl.textContent='Kunde inte aktivera notiser: '+error.message}
+  finally{enablePushEl.disabled=false}
+});
 function renderAutoBookings(){
   myAutoBookingsResults.replaceChildren();
   myAutoBookingsSection.hidden=!appPassword||autoBookings.length===0;
