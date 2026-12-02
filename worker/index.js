@@ -330,7 +330,6 @@ export class AutoBookingObject {
       await db.prepare("UPDATE autobookings SET status = 'pending', last_error = ?, updated_at = ? WHERE id = ?").bind(message, new Date().toISOString(), id).run();
       if (/^(Maxgränsen|Du har redan|Passet är inställt|Bokningsgränsen)/i.test(message)) { await db.prepare("UPDATE autobookings SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?").bind(message, new Date().toISOString(), id).run(); await sendAutobookingPush(this.env, item, "failed", message); return; }
       await this.state.storage.setAlarm(Date.now() + (attempt <= 3 ? 5 : 20) * 1000);
-    }
     } finally {
       await lockStub.fetch("https://booking-lock.internal/release", { method: "POST" });
     }
