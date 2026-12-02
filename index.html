@@ -93,7 +93,7 @@ select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;b
   <div class="logout-area"><button id="logoutBooking" type="button" class="booking-action cancel">Logga ut</button></div>
   </div>
 </section>
-<p class="note">Dina filter och favoriter sparas automatiskt i den här webbläsaren. Datumvalet börjar alltid på dagens datum. Listan omfattar 14 dagar framåt. Inloggningen sparas på den här enheten i upp till 30 dagar. Lösenordet sparas inte. Mina bokningar hämtas direkt från Friskis och inkluderar även bokningar som gjorts på andra enheter.</p>
+<p class="note">Dina filter och favoriter sparas automatiskt i den här webbläsaren. Datumvalet börjar alltid på dagens datum. Listan omfattar 21 dagar framåt. Inloggningen sparas på den här enheten i upp till 30 dagar. Lösenordet sparas inte. Mina bokningar hämtas direkt från Friskis och inkluderar även bokningar som gjorts på andra enheter.</p>
 <script>
 const API='https://friskis-api.benny-larsson-23a.workers.dev';
 const BUSINESS_UNITS=[6184,6186,6185,6188,6187];
@@ -303,7 +303,7 @@ function makeDays(){
   allButton.setAttribute('aria-pressed',String(selectedDay===null));
   allButton.addEventListener('click',()=>{selectedDay=null;makeDays();render()});
   daysEl.append(allButton);
-  for(let i=0;i<14;i++){
+  for(let i=0;i<21;i++){
     const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+i);
     const b=document.createElement('button');b.type='button';b.className=i===selectedDay?'active':'';
     const weekday=document.createElement('span');weekday.className='dayname';weekday.textContent=i===0?'Idag':new Intl.DateTimeFormat('sv-SE',{weekday:'short'}).format(d);
@@ -430,11 +430,11 @@ function render(){
   if(!filtered.length&&viewMode!=='week'){setStatus(selectedDay===null?'Inga pass matchar dina filter i den valda perioden.':'Inga pass matchar dina filter för den här dagen.');return}
   if(viewMode==='week'){
     const first=new Date();first.setHours(0,0,0,0);
-    const last=new Date(first);last.setDate(last.getDate()+13);
+    const last=new Date(first);last.setDate(last.getDate()+20);
     const fmt=new Intl.DateTimeFormat('sv-SE',{day:'numeric',month:'short'});
     weekRangeEl.textContent=fmt.format(first)+' – '+fmt.format(last);
     const grid=document.createElement('div');grid.className='week-grid';
-    for(let offset=0;offset<14;offset++){
+    for(let offset=0;offset<21;offset++){
       const date=new Date(first);date.setDate(date.getDate()+offset);
       const keyDate=dayKey(date),items=filtered.filter(p=>dayKey(new Date(p.duration.start))===keyDate);
       const col=document.createElement('section');col.className='week-day'+(keyDate===dayKey(new Date())?' today':'');
@@ -480,7 +480,7 @@ function render(){
       }
       grid.append(col);
     }
-    resultsEl.append(grid);setStatus(filtered.length+' pass visas · Alla dagar (14 dagar framåt) · Scrolla för fler dagar');return;
+    resultsEl.append(grid);setStatus(filtered.length+' pass visas · Alla dagar (21 dagar framåt) · Scrolla för fler dagar');return;
   }
   for(const pass of filtered){
     const row=document.createElement('article');row.className='class';
@@ -563,7 +563,7 @@ function render(){
     resultsEl.append(row);
   }
   setStatus(selectedDay===null
-    ? filtered.length+' pass visas · Alla dagar (14 dagar framåt)'
+    ? filtered.length+' pass visas · Alla dagar (21 dagar framåt)'
     : filtered.length+' pass visas · '+new Intl.DateTimeFormat('sv-SE',{dateStyle:'full'}).format(chosenDate));
 }
 function setView(mode){
