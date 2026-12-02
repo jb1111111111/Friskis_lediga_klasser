@@ -25,11 +25,29 @@ function validSecret(supplied, expected) {
   for (let i = 0; i < supplied.length; i++) diff |= supplied.charCodeAt(i) ^ expected.charCodeAt(i);
   return diff === 0;
 }
-function appAuthorized(request, env) {
-  // Use the existing BRP username as the app username unless APP_USERNAME is explicitly configured.
-  const appUsername = env.APP_USERNAME || env.BRP_USERNAME;
-  return validSecret(request.headers.get("X-App-Username") || "", appUsername) &&
-    validSecret(request.headers.get("X-App-Password") || "", env.APP_PASSWORD);
+function toBase64UrlText(value) {
+  return btoa(String.fromCharCode(...new TextEncoder().encode(value))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+async function sessionSigningKey(env) {
+  return crypto.subtle.importKey("raw", new TextEncoder().encode(env.APP_PASSWORD), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+async function createAppSession(username, env) {
+  const payload = toBase64UrlText(JSON.stringify({ sub: username, exp: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60 }));
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", await sessionSigningKey(env), new TextEncoder().encode(payload)));
+  return payload + "." + toBase64UrlText(String.fromCharCode(...signature));
+}
+async function appAuthorized(request, env) {
+  const token = request.headers.get("X-App-Session") || "";
+  const parts = token.split(".");
+  if (parts.length !== 2 || !env.APP_PASSWORD) return false;
+  try {
+    const decode = value => Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4)), c => c.charCodeAt(0));
+    const valid = await crypto.subtle.verify("HMAC", await sessionSigningKey(env), decode(parts[1]), new TextEncoder().encode(parts[0]));
+    if (!valid) return false;
+    const payload = JSON.parse(new TextDecoder().decode(decode(parts[0])));
+    const username = env.APP_USERNAME || env.BRP_USERNAME;
+    return payload.sub === username && Number(payload.exp) > Math.floor(Date.now() / 1000);
+  } catch { return false; }
 }
 async function brpLogin(env) {
   const response = await fetch(`${API_BASE}/auth/login`, {
@@ -129,33 +147,34 @@ export default {
       if (!validSecret(body?.username, env.APP_USERNAME || env.BRP_USERNAME) || !validSecret(body?.password, env.APP_PASSWORD)) {
         return jsonResponse({ error: "Fel användarnamn eller lösenord" }, 401);
       }
-      return jsonResponse({ success: true });
+      const token = await createAppSession(body.username, env);
+      return jsonResponse({ success: true, token, expiresIn: 30 * 24 * 60 * 60 });
     }
 
     if (!env.BRP_USERNAME || !env.BRP_PASSWORD) return jsonResponse({ error: "BRP credentials are not configured" }, 500);
     try {
       if (request.method === "GET" && url.pathname === "/push-key") return jsonResponse({ publicKey: env.VAPID_PUBLIC_KEY || null });
       if (request.method === "POST" && url.pathname === "/push-subscriptions") {
-        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        if (!(await appAuthorized(request, env))) return jsonResponse({ error: "Inloggning krävs" }, 401);
         let sub; try { sub = await request.json(); } catch { return jsonResponse({ error: "Invalid JSON body" }, 400); }
         if (typeof sub?.endpoint !== "string" || !sub.endpoint.startsWith("https://") || !sub.keys?.p256dh || !sub.keys?.auth) return jsonResponse({ error: "Ogiltig push-prenumeration" }, 400);
         await env.DB.prepare("INSERT OR REPLACE INTO push_subscriptions (endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?)").bind(sub.endpoint, sub.keys.p256dh, sub.keys.auth, new Date().toISOString()).run();
         return jsonResponse({ success: true });
       }
       if (request.method === "DELETE" && url.pathname === "/push-subscriptions") {
-        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        if (!(await appAuthorized(request, env))) return jsonResponse({ error: "Inloggning krävs" }, 401);
         let body; try { body = await request.json(); } catch { return jsonResponse({ error: "Invalid JSON body" }, 400); }
         if (typeof body?.endpoint !== "string") return jsonResponse({ error: "Endpoint saknas" }, 400);
         await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(body.endpoint).run();
         return jsonResponse({ success: true });
       }
       if (url.pathname === "/autobookings" && request.method === "GET") {
-        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        if (!(await appAuthorized(request, env))) return jsonResponse({ error: "Inloggning krävs" }, 401);
         const result = await env.DB.prepare("SELECT * FROM autobookings WHERE status <> 'confirmed' AND status <> 'cancelled' ORDER BY start_at").all();
         return jsonResponse({ autobookings: result.results || [] });
       }
       if (url.pathname === "/autobookings" && request.method === "POST") {
-        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        if (!(await appAuthorized(request, env))) return jsonResponse({ error: "Inloggning krävs" }, 401);
         let body; try { body = await request.json(); } catch { return jsonResponse({ error: "Invalid JSON body" }, 400); }
         const activityId = Number(body?.activityId);
         if (!Number.isSafeInteger(activityId) || activityId <= 0) return jsonResponse({ error: "Ogiltigt pass-ID" }, 400);
@@ -183,19 +202,19 @@ export default {
       }
       const autoMatch = url.pathname.match(/^\/autobookings\/([a-f0-9-]+)(?:\/(confirm))?$/i);
       if (autoMatch && request.method === "DELETE" && !autoMatch[2]) {
-        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        if (!(await appAuthorized(request, env))) return jsonResponse({ error: "Inloggning krävs" }, 401);
         const id = autoMatch[1];
         await env.DB.prepare("UPDATE autobookings SET status = 'cancelled', updated_at = ? WHERE id = ? AND status IN ('pending','trying')").bind(new Date().toISOString(), id).run();
         const stub = env.AUTOBOOKING.get(env.AUTOBOOKING.idFromName(id)); await stub.fetch("https://autobooking.internal/cancel", { method: "POST" });
         return jsonResponse({ success: true });
       }
       if (autoMatch && request.method === "POST" && autoMatch[2]) {
-        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        if (!(await appAuthorized(request, env))) return jsonResponse({ error: "Inloggning krävs" }, 401);
         await env.DB.prepare("UPDATE autobookings SET status = 'confirmed', updated_at = ? WHERE id = ? AND status = 'failed'").bind(new Date().toISOString(), autoMatch[1]).run();
         return jsonResponse({ success: true });
       }
       if (request.method === "GET" && url.pathname === "/classes") {
-        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        if (!(await appAuthorized(request, env))) return jsonResponse({ error: "Inloggning krävs" }, 401);
         const token = await brpLogin(env);
         const now = new Date();
         const end = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
@@ -214,7 +233,7 @@ export default {
         return jsonResponse({ groupActivities: classes, count: classes.length, fetchedAt: new Date().toISOString() });
       }
       if (request.method === "GET" && url.pathname === "/description") {
-        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        if (!(await appAuthorized(request, env))) return jsonResponse({ error: "Inloggning krävs" }, 401);
         const productId = Number(url.searchParams.get("productId"));
         const businessUnitId = Number(url.searchParams.get("businessUnit"));
         if (!Number.isSafeInteger(productId) || productId <= 0) return jsonResponse({ error: "productId måste vara ett giltigt ID" }, 400);
@@ -229,7 +248,7 @@ export default {
       }
       if (request.method === "GET" && url.pathname === "/bookings") {
         if (!(env.APP_USERNAME || env.BRP_USERNAME) || !env.APP_PASSWORD) return jsonResponse({ error: "BRP_USERNAME (or APP_USERNAME) and APP_PASSWORD must be configured in Cloudflare" }, 503);
-        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        if (!(await appAuthorized(request, env))) return jsonResponse({ error: "Inloggning krävs" }, 401);
         const token = await brpLogin(env);
         const startTimePoint = url.searchParams.get("startTimePoint") || new Date().toISOString();
         const params = new URLSearchParams({ startTimePoint });
@@ -241,7 +260,7 @@ export default {
       }
       if (request.method === "POST" || request.method === "DELETE") {
         if (!(env.APP_USERNAME || env.BRP_USERNAME) || !env.APP_PASSWORD) return jsonResponse({ error: "BRP_USERNAME (or APP_USERNAME) and APP_PASSWORD must be configured in Cloudflare" }, 503);
-        if (!appAuthorized(request, env)) return jsonResponse({ error: "Inloggning krävs" }, 401);
+        if (!(await appAuthorized(request, env))) return jsonResponse({ error: "Inloggning krävs" }, 401);
         const token = await brpLogin(env);
         if (request.method === "POST" && url.pathname === "/bookings") {
           let body;
