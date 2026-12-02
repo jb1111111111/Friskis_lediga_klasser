@@ -97,7 +97,24 @@ async function sendAutobookingPush(env, item, status, detail) {
   const payload = {title: status === "failed" ? "Friskis – autobokning misslyckades" : "Friskis – autobokning", body:(item.name||"Passet")+": "+(messages[status]||status)+(detail?" "+detail:""),url:"/Friskis_lediga_klasser/"};
   for (const row of (result.results||[])) { try { const ok=await sendWebPush({endpoint:row.endpoint,keys:{p256dh:row.p256dh,auth:row.auth}},payload,env); if(ok===false) await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(row.endpoint).run(); } catch {} }
 }
+async function checkWaitlistPromotions(env) {
+  if (!env.DB || !env.BRP_USERNAME || !env.BRP_PASSWORD) return;
+  const pending = await env.DB.prepare("SELECT * FROM autobookings WHERE status = 'waitlisted'").all();
+  if (!pending.results?.length) return;
+  const token = await brpLogin(env);
+  const response = await fetch(`${API_BASE}/customers/${CUSTOMER_ID}/bookings/groupactivities?startTimePoint=${encodeURIComponent(new Date().toISOString())}`, { headers: brpHeaders(token) });
+  const data = await readBrpResponse(response); if (!response.ok) throw new Error("Kunde inte kontrollera reservplatser hos BRP: " + response.status);
+  const bookings = Array.isArray(data) ? data : data?.items || data?.data || data?.results || [];
+  for (const item of pending.results) {
+    const match = bookings.find(b => Number(b.groupActivity?.id) === Number(item.activity_id) && b.duration?.start && Math.abs(new Date(b.duration.start).getTime()-new Date(item.start_at).getTime()) < 60000);
+    if (match?.groupActivityBooking?.id && !match.waitingListBooking?.id) {
+      await env.DB.prepare("UPDATE autobookings SET status = 'booked', booking_id = ?, booking_type = 'groupActivityBooking', last_error = NULL, updated_at = ? WHERE id = ?").bind(String(match.groupActivityBooking.id), new Date().toISOString(), item.id).run();
+      await sendAutobookingPush(env, item, "booked", "Din reservplats har blivit en vanlig bokning.");
+    }
+  }
+}
 export default {
+  async scheduled(controller, env, ctx) { ctx.waitUntil(checkWaitlistPromotions(env)); },
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
     if (origin && origin !== ALLOWED_ORIGIN) return new Response("Origin not allowed", { status: 403 });
