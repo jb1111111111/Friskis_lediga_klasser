@@ -317,7 +317,12 @@ function isBookedActivity(pass){
 }
 function renderMyBookings(){
   myBookingsResults.replaceChildren();
-  const bookings=[...myBookings].filter(b=>b?.groupActivity?.id&&(b?.groupActivityBooking?.id||b?.waitingListBooking?.id));
+  const now=Date.now();
+  const bookings=[...myBookings].filter(b=>{
+    if(!b?.groupActivity?.id||!(b?.groupActivityBooking?.id||b?.waitingListBooking?.id))return false;
+    const start=b.duration?.start?new Date(b.duration.start).getTime():NaN;
+    return !Number.isFinite(start)||start>now;
+  });
   myBookingsSection.hidden=!appSession||bookings.length===0;
   bookings.sort((a,b)=>new Date(a.duration?.start||0)-new Date(b.duration?.start||0));
   for(const booking of bookings){
